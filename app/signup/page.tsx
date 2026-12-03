@@ -36,7 +36,7 @@ export default function SignupPage() {
         return
       }
 
-      router.push('/dashboard')
+      router.push('/command')
     } catch {
       setError('An unexpected error occurred')
     } finally {

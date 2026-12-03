@@ -1,0 +1,296 @@
+import { SupabaseClient } from '@supabase/supabase-js'
+import { fetchAll } from '@/lib/metrics/fetch-all'
+import { resolveIdentityGraph } from '@/lib/metrics/identity'
+import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey } from './types'
+
+/**
+ * Builds the "who did what" stream from the real saved records in UniteHQ.
+ *
+ * UniteHQ's own click telemetry (`user_activity`) only covers a handful of
+ * screens. But almost everything a person does leaves a row somewhere with
+ * their profile id and a timestamp: an Arcade round, a chat message, a clip
+ * sent to a coach, a finished drill. This reads those rows — read-only, with
+ * the connection the signed-in user already saved — and normalises them into
+ * one activity stream. Nothing is written to UniteHQ and no schema changes.
+ *
+ * Privacy: only profile id, timestamp and a generic action are kept. Message
+ * bodies, video titles and children's names are never selected.
+ */
+
+type Row = Record<string, unknown>
+
+interface Source {
+  table: string
+  tool: ToolKey
+  /** Column(s) holding the acting profile, first non-null wins. */
+  profile: string[]
+  /** Column used to window + order the query. */
+  ts: string
+  /** Preferred display timestamp when present (e.g. completed_at). */
+  tsPrefer?: string
+  action: string | ((row: Row) => string)
+  extra?: string[]
+  detail?: (row: Row) => string | undefined
+  filter?: (q: any) => any
+}
+
+const str = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined
+
+const titleCase = (v: unknown): string | undefined => {
+  const s = str(v)
+  if (!s) return undefined
+  return s.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+}
+
+const level = (row: Row) => (str(row.level) ? `Level ${str(row.level)}` : undefined)
+
+const SOURCES: Source[] = [
+  // ── App launches (single sign-on hand-offs from UniteHQ) ────────────────
+  { table: 'arcade_sso_codes', tool: 'arcade', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Arcade' },
+  { table: 'fundy_sso_codes', tool: 'fundy', profile: ['user_id'], ts: 'created_at', action: 'Opened Fundy Ball' },
+  { table: 'academy_sso_codes', tool: 'academy', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Academy' },
+  { table: 'md_chat_sso_codes', tool: 'chat', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Chat' },
+
+  // ── MD Arcade ───────────────────────────────────────────────────────────
+  {
+    table: 'arcade_reaction_rounds', tool: 'arcade', profile: ['profile_id'], ts: 'started_at', tsPrefer: 'completed_at',
+    action: 'Played Reaction+', extra: ['mode', 'level'],
+    detail: (r) => [titleCase(r.mode), level(r)].filter(Boolean).join(' · ') || undefined,
+  },
+  {
+    table: 'arcade_zone_rounds', tool: 'arcade', profile: ['profile_id'], ts: 'created_at',
+    action: 'Played Zone Hunter', extra: ['mode', 'pitches'],
+    detail: (r) => [titleCase(r.mode), str(r.pitches) ? `${str(r.pitches)} pitches` : undefined].filter(Boolean).join(' · ') || undefined,
+  },
+  { table: 'arcade_zone_practice', tool: 'arcade', profile: ['profile_id'], ts: 'created_at', action: 'Zone Hunter practice' },
+  {
+    table: 'arcade_level_attempts', tool: 'arcade', profile: ['profile_id'], ts: 'created_at',
+    action: (r) => (r.passed ? 'Passed an Arcade level' : 'Tried an Arcade level'), extra: ['game', 'passed', 'stage'],
+    detail: (r) => [titleCase(r.game), str(r.stage) ? `Stage ${str(r.stage)}` : undefined].filter(Boolean).join(' · ') || undefined,
+  },
+  { table: 'arcade_ranked_rounds', tool: 'arcade', profile: ['profile_id'], ts: 'started_at', tsPrefer: 'completed_at', action: 'Played a ranked round', extra: ['level'], detail: level },
+  { table: 'arcade_adult_ranked', tool: 'arcade', profile: ['profile_id'], ts: 'started_at', tsPrefer: 'completed_at', action: 'Played a ranked round (adult)', extra: ['level'], detail: level },
+  { table: 'arcade_adult_practice', tool: 'arcade', profile: ['profile_id'], ts: 'created_at', action: 'Arcade practice (adult)', extra: ['level'], detail: level },
+  { table: 'arcade_practice_sessions', tool: 'arcade', profile: ['profile_id'], ts: 'created_at', action: 'Arcade practice session', extra: ['game_key'], detail: (r) => titleCase(r.game_key) },
+
+  // ── Fundy Ball ──────────────────────────────────────────────────────────
+  {
+    table: 'fundy_rounds', tool: 'fundy', profile: ['played_by_profile_id', 'profile_id'], ts: 'created_at', tsPrefer: 'completed_at',
+    action: 'Played a Fundy Ball round', extra: ['play_count'],
+    detail: (r) => (str(r.play_count) ? `${str(r.play_count)} plays` : undefined),
+  },
+
+  // ── MD Academy ──────────────────────────────────────────────────────────
+  { table: 'academy_enrollments', tool: 'academy', profile: ['user_id'], ts: 'created_at', action: 'Enrolled in a course' },
+  {
+    table: 'academy_lesson_progress', tool: 'academy', profile: ['user_id'], ts: 'updated_at',
+    action: (r) => (r.completed_at ? 'Finished a lesson' : 'Watched a lesson'), extra: ['completed_at'],
+  },
+
+  // ── Chat ────────────────────────────────────────────────────────────────
+  { table: 'md_chat_messages', tool: 'chat', profile: ['author_profile_id'], ts: 'created_at', action: 'Sent a chat message' },
+  { table: 'md_chat_staff_direct_messages', tool: 'chat', profile: ['author_profile_id'], ts: 'created_at', action: 'Sent a staff message' },
+  { table: 'thread_messages', tool: 'chat', profile: ['sender_profile_id'], ts: 'created_at', action: 'Sent a team message' },
+
+  // ── MD Capture ──────────────────────────────────────────────────────────
+  { table: 'motion_accounts', tool: 'capture', profile: ['profile_id'], ts: 'created_at', action: 'Set up MD Capture' },
+  { table: 'motion_clip_submissions', tool: 'capture', profile: ['sender_profile_id'], ts: 'created_at', action: 'Sent a clip to a coach', extra: ['swing'], detail: (r) => titleCase(r.swing) },
+  { table: 'motion_lesson_clips', tool: 'capture', profile: ['coach_profile_id'], ts: 'created_at', action: 'Saved a lesson clip', extra: ['swing'], detail: (r) => titleCase(r.swing) },
+
+  // ── Coach tools ─────────────────────────────────────────────────────────
+  { table: 'practice_plans', tool: 'coach', profile: ['created_by'], ts: 'created_at', action: 'Built a practice plan' },
+  { table: 'coach_assistant_messages', tool: 'coach', profile: ['coach_id'], ts: 'created_at', action: 'Asked the coach assistant', filter: (q) => q.eq('role', 'user') },
+  { table: 'assessments', tool: 'coach', profile: ['created_by_profile_id', 'coach_id'], ts: 'created_at', action: 'Submitted a player assessment' },
+  { table: 'consultant_coach_recordings', tool: 'coach', profile: ['created_by_profile_id'], ts: 'created_at', action: 'Recorded a video review' },
+  { table: 'documents', tool: 'coach', profile: ['uploaded_by'], ts: 'created_at', action: 'Uploaded a document' },
+
+  // ── Player development ──────────────────────────────────────────────────
+  { table: 'player_profile_videos', tool: 'player', profile: ['created_by_profile_id'], ts: 'created_at', action: 'Uploaded a player video' },
+  { table: 'consultant_player_plan_drill_logs', tool: 'player', profile: ['completed_by_profile_id'], ts: 'completed_at', action: 'Completed a drill' },
+  { table: 'mdc_offseason_daily_drill_completions', tool: 'player', profile: ['completed_by_profile_id'], ts: 'completed_at', action: 'Completed an offseason drill' },
+  { table: 'mdc_individual_daily_drill_completions', tool: 'player', profile: ['completed_by_profile_id'], ts: 'completed_at', action: 'Completed a daily drill' },
+]
+
+/** `user_activity.event_details.feature` → which tool it counts toward. */
+const FEATURE_TOOL: Record<string, { tool: ToolKey; label: string }> = {
+  auth: { tool: 'unite', label: 'Signed in' },
+  org_context: { tool: 'unite', label: 'Opened a workspace' },
+  onboarding: { tool: 'unite', label: 'Onboarding' },
+  announcements: { tool: 'unite', label: 'Announcements' },
+  documents: { tool: 'unite', label: 'Documents' },
+  marketplace: { tool: 'unite', label: 'Marketplace' },
+  billing: { tool: 'unite', label: 'Billing' },
+  chat: { tool: 'chat', label: 'Chat' },
+  coach_assistant: { tool: 'coach', label: 'Coach assistant' },
+  practice_plans: { tool: 'coach', label: 'Practice plans' },
+  evaluations: { tool: 'coach', label: 'Assessments' },
+  drill_library: { tool: 'coach', label: 'Drill library' },
+  video_review: { tool: 'coach', label: 'Video review' },
+  tools: { tool: 'coach', label: 'Coach tool settings' },
+  workout_planner: { tool: 'coach', label: 'Workout planner' },
+  routine_planner: { tool: 'coach', label: 'Daily routines' },
+  player_plans: { tool: 'player', label: 'Player plans' },
+  mdc_library: { tool: 'player', label: 'MDC library' },
+}
+
+async function collectSource(
+  client: SupabaseClient,
+  source: Source,
+  sinceIso: string
+): Promise<{ events: ActivityEvent[]; health: SourceHealth }> {
+  const columns = Array.from(
+    new Set([...source.profile, source.ts, ...(source.tsPrefer ? [source.tsPrefer] : []), ...(source.extra ?? [])])
+  ).join(', ')
+
+  const res = await fetchAll<Row>(client, source.table, {
+    columns,
+    orderBy: source.ts,
+    filter: (q) => {
+      const windowed = q.gte(source.ts, sinceIso)
+      return source.filter ? source.filter(windowed) : windowed
+    },
+  })
+
+  const events: ActivityEvent[] = []
+  let lastAt: string | null = null
+  for (const row of res.rows) {
+    const t = str(source.tsPrefer ? row[source.tsPrefer] : undefined) ?? str(row[source.ts])
+    if (!t) continue
+    const p = source.profile.map((c) => str(row[c])).find(Boolean) ?? null
+    const a = typeof source.action === 'function' ? source.action(row) : source.action
+    const d = source.detail?.(row)
+    events.push(d ? { p, t, tool: source.tool, a, d } : { p, t, tool: source.tool, a })
+    if (!lastAt || t > lastAt) lastAt = t
+  }
+
+  return {
+    events,
+    health: {
+      table: source.table,
+      tool: source.tool,
+      rows: events.length,
+      lastAt,
+      ...(res.error ? { error: res.error } : res.truncated ? { error: 'truncated' } : {}),
+    },
+  }
+}
+
+async function collectUserActivity(
+  client: SupabaseClient,
+  sinceIso: string
+): Promise<{ events: ActivityEvent[]; health: SourceHealth }> {
+  const res = await fetchAll<Row>(client, 'user_activity', {
+    columns: 'profile_id, event_type, event_details, timestamp',
+    orderBy: 'timestamp',
+    filter: (q) => q.gte('timestamp', sinceIso),
+  })
+  const events: ActivityEvent[] = []
+  let lastAt: string | null = null
+  for (const row of res.rows) {
+    const t = str(row.timestamp)
+    if (!t) continue
+    const details = (row.event_details ?? {}) as Row
+    const feature = str(details.feature)
+    const mapped = feature ? FEATURE_TOOL[feature] : undefined
+    const p = str(row.profile_id) ?? null
+    if (row.event_type === 'context_loaded') {
+      events.push({ p, t, tool: 'unite', a: 'Opened UniteHQ' })
+    } else {
+      const label = mapped?.label ?? titleCase(feature) ?? 'Used a feature'
+      const d = titleCase(details.action)
+      const a = feature === 'auth' ? 'Signed in' : `Used ${label}`
+      events.push(d ? { p, t, tool: mapped?.tool ?? 'unite', a, d } : { p, t, tool: mapped?.tool ?? 'unite', a })
+    }
+    if (!lastAt || t > lastAt) lastAt = t
+  }
+  return {
+    events,
+    health: {
+      table: 'user_activity',
+      tool: 'unite',
+      rows: events.length,
+      lastAt,
+      ...(res.error ? { error: res.error } : {}),
+    },
+  }
+}
+
+async function fetchIdSet(client: SupabaseClient, table: string, column: string): Promise<Set<string>> {
+  const res = await fetchAll<Row>(client, table, { columns: column, orderBy: column })
+  return new Set(res.rows.map((r) => str(r[column])).filter((v): v is string => Boolean(v)))
+}
+
+function accessLabel(m: { status: string | null; billingMode: string | null; source: string | null } | undefined) {
+  if (!m) return null
+  const parts = ['MDC Individual', m.status ?? 'unknown']
+  if (m.billingMode === 'offline') parts.push('comped')
+  return parts.join(' · ')
+}
+
+export async function collectOverview(
+  client: SupabaseClient,
+  options: { windowDays: number; now?: Date }
+): Promise<OverviewPayload> {
+  const now = options.now ?? new Date()
+  const sinceIso = new Date(now.getTime() - options.windowDays * 864e5).toISOString()
+
+  const [graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+    resolveIdentityGraph(client),
+    fetchIdSet(client, 'platform_admins', 'user_id'),
+    fetchIdSet(client, 'to_delete_test_users', 'id'),
+    fetchAll<Row>(client, 'consultant_clients', {
+      columns: 'id, subscriber_profile_id, subscription_status',
+    }),
+    collectUserActivity(client, sinceIso),
+    ...SOURCES.map((s) => collectSource(client, s, sinceIso)),
+  ])
+
+  const payingClients = new Set(
+    clientsRes.rows
+      .filter((c) => c.subscription_status === 'active' || c.subscription_status === 'trialing')
+      .map((c) => str(c.subscriber_profile_id))
+      .filter((v): v is string => Boolean(v))
+  )
+
+  const people: Person[] = graph.users.map((u) => {
+    const membershipPaying =
+      u.membership?.status === 'active' && u.membership.billingMode !== 'offline'
+    const coachClient = payingClients.has(u.profileId)
+    return {
+      id: u.profileId,
+      name: u.fullName?.trim() || u.email?.split('@')[0] || 'Unnamed account',
+      email: u.email,
+      kind: u.kind,
+      orgs: u.orgIds.map((id) => graph.orgs.get(id)?.name).filter((v): v is string => Boolean(v)),
+      signedUpAt: u.signedUpAt?.toISOString() ?? null,
+      lastSignInAt: u.lastSignInAt?.toISOString() ?? null,
+      internal: admins.has(u.profileId) || testUsers.has(u.profileId),
+      access: accessLabel(u.membership) ?? (coachClient ? 'Coach client · active' : null),
+      paying: Boolean(membershipPaying || coachClient),
+    }
+  })
+
+  const all = [activity, ...sourceResults]
+  const events = all.flatMap((r) => r.events).sort((a, b) => (a.t < b.t ? 1 : -1))
+  const sources = all.map((r) => r.health)
+
+  const warnings = [...graph.warnings]
+  for (const s of sources) {
+    // A missing table just means that product isn't installed on this database.
+    if (s.error && !/does not exist|schema cache/i.test(s.error)) {
+      warnings.push(`${s.table}: ${s.error}`)
+    }
+  }
+
+  return {
+    success: true,
+    generatedAt: now.toISOString(),
+    windowDays: options.windowDays,
+    people,
+    events,
+    signInSource: graph.signInSource,
+    sources,
+    warnings,
+  }
+}

@@ -1,0 +1,145 @@
+/**
+ * Command Center — shared shapes between the API and the UI.
+ *
+ * The API sends a compact raw payload (people + activity events + payments)
+ * and the browser aggregates it. That keeps range and filter changes instant:
+ * switching 7d → 30d never goes back to the server.
+ */
+
+export type ToolKey =
+  | 'unite'
+  | 'arcade'
+  | 'fundy'
+  | 'academy'
+  | 'chat'
+  | 'capture'
+  | 'coach'
+  | 'player'
+
+export interface ToolDef {
+  key: ToolKey
+  label: string
+  /** Fixed categorical slot. Colour follows the tool, never its rank. */
+  color: string
+  blurb: string
+}
+
+/**
+ * Order is the colour-safety mechanism (validated dark palette, adjacent
+ * pairs). Do not reorder or add a 9th — fold new things into an existing tool.
+ */
+export const TOOLS: ToolDef[] = [
+  { key: 'unite', label: 'UniteHQ app', color: '#338ced', blurb: 'Signing in and moving around the main app' },
+  { key: 'arcade', label: 'MD Arcade', color: '#e76624', blurb: 'Zone Hunter, Reaction+, ranked rounds, levels' },
+  { key: 'fundy', label: 'Fundy Ball', color: '#00a888', blurb: 'Opens and completed rounds' },
+  { key: 'academy', label: 'MD Academy', color: '#d28e05', blurb: 'Course enrollments and lessons' },
+  { key: 'chat', label: 'Chat', color: '#e24d8b', blurb: 'Messages sent in MD Chat and team threads' },
+  { key: 'capture', label: 'MD Capture', color: '#0aac23', blurb: 'Clips sent to coaches and saved lesson clips' },
+  { key: 'coach', label: 'Coach tools', color: '#9887ef', blurb: 'Practice plans, assistant, assessments, video reviews, documents' },
+  { key: 'player', label: 'Player development', color: '#eb6263', blurb: 'Drills completed, player plans and player videos' },
+]
+
+export const TOOL_BY_KEY: Record<ToolKey, ToolDef> = Object.fromEntries(
+  TOOLS.map((t) => [t.key, t])
+) as Record<ToolKey, ToolDef>
+
+export type PersonKind = 'coach' | 'mdc_member' | 'staff' | 'guardian' | 'orphan'
+
+export const KIND_LABEL: Record<PersonKind, string> = {
+  coach: 'Coach',
+  mdc_member: 'MDC member',
+  staff: 'Staff',
+  guardian: 'Parent',
+  orphan: 'No profile',
+}
+
+export interface Person {
+  id: string
+  name: string
+  email: string | null
+  kind: PersonKind
+  orgs: string[]
+  signedUpAt: string | null
+  /** null = has never signed in. */
+  lastSignInAt: string | null
+  /** Platform admins and flagged test accounts — hidden by default. */
+  internal: boolean
+  /** Human label for their MDC access, e.g. "MDC Individual · active". */
+  access: string | null
+  /** True only when a card is actually being billed (not comped / offline). */
+  paying: boolean
+}
+
+/** One thing one person did. Keys are short because there can be thousands. */
+export interface ActivityEvent {
+  /** profile id (null when the row has no owner). */
+  p: string | null
+  /** ISO timestamp. */
+  t: string
+  tool: ToolKey
+  /** Plain-English action, e.g. "Played Zone Hunter". */
+  a: string
+  /** Optional non-identifying detail, e.g. "Level 3". Never a child's name. */
+  d?: string
+}
+
+export interface SourceHealth {
+  table: string
+  tool: ToolKey
+  rows: number
+  lastAt: string | null
+  error?: string
+}
+
+export interface OverviewPayload {
+  success: true
+  generatedAt: string
+  /** How far back `events` goes. */
+  windowDays: number
+  people: Person[]
+  events: ActivityEvent[]
+  /** authoritative | approximate | unavailable */
+  signInSource: 'auth_admin_api' | 'activity_fallback' | 'unavailable'
+  sources: SourceHealth[]
+  warnings: string[]
+}
+
+export type PaymentStatus = 'paid' | 'failed' | 'refunded'
+
+export interface Payment {
+  id: string
+  t: string
+  amountCents: number
+  refundedCents: number
+  status: PaymentStatus
+  email: string | null
+  name: string | null
+  description: string | null
+  profileId: string | null
+  account: string
+  failure?: string | null
+}
+
+export interface SubscriptionRow {
+  id: string
+  email: string | null
+  name: string | null
+  profileId: string | null
+  status: string
+  monthlyCents: number
+  startedAt: string | null
+  canceledAt: string | null
+  cancelAtPeriodEnd: boolean
+  currentPeriodEnd: string | null
+  account: string
+}
+
+export interface PaymentsPayload {
+  success: true
+  generatedAt: string
+  windowDays: number
+  configured: { direct: boolean; platform: boolean }
+  payments: Payment[]
+  subscriptions: SubscriptionRow[]
+  warnings: string[]
+}

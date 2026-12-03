@@ -200,6 +200,16 @@ export function Sidebar({
           </Link>
         </div>
 
+        <div className="px-4 mb-3">
+          <Link
+            href="/command"
+            onClick={handleNavClick}
+            className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 min-h-[40px]"
+          >
+            <span aria-hidden>←</span> Command center
+          </Link>
+        </div>
+
         {/* Product switcher — two products, one shell */}
         <div className="px-4 mb-4">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">

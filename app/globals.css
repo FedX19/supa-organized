@@ -104,3 +104,40 @@ textarea:focus {
   animation: slideUp 0.4s ease-out forwards;
   opacity: 0;
 }
+
+/* ── Command Center ─────────────────────────────────────────────────── */
+.cc {
+  --cc-bg: #0a0a0a;
+  --cc-surface: #161616;
+  --cc-raised: #1e1e1e;
+  --cc-line: #262626;
+  --cc-text: #efefef;
+  --cc-muted: #9c9c9c;
+  --cc-faint: #6b6b6b;
+  --cc-good: #0aac23;
+  --cc-warn: #fbb315;
+  --cc-bad: #dc3c3d;
+  color: var(--cc-text);
+}
+.cc-card {
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-line);
+  border-radius: 14px;
+}
+.cc-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+@keyframes ccPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.cc-live-dot { animation: ccPulse 1.6s ease-in-out infinite; }
+@keyframes ccSlide {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.cc-drawer { animation: ccSlide 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .cc-live-dot, .cc-drawer { animation: none; }
+}

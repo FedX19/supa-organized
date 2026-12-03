@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     let q = admin
       .from('attribution_events')
       .select(
-        'id, workspace_id, created_at, property, event_type, path, source, medium, campaign, content, referrer, landing_url, session_id, device, source_label, timezone, locale, country, region, city'
+        'id, workspace_id, created_at, property, event_type, path, source, medium, campaign, content, referrer, landing_url, session_id, device, source_label, timezone, locale, country, region, city, is_bot'
       )
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })

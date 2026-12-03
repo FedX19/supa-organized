@@ -1,0 +1,42 @@
+# Command Center
+
+`/command` is the home screen after login: who is signing in, what they are
+doing, which tools get used, new signups and payments, for UniteHQ and every
+Modern Day Coach app that signs in through it.
+
+| Page | Route | Shows |
+| --- | --- | --- |
+| Overview | `/command` | KPIs with trend, activity by tool, most active people, signups, heatmap, funnel |
+| People | `/command/people` | Every account, searchable; tap one for their full timeline |
+| Tools | `/command/tools` | One card per tool: actions, people, what they did, who |
+| Revenue | `/command/revenue` | Stripe charges, MRR, new / at-risk / canceled subscriptions |
+| Live | `/command/live` | Signed-in activity beside anonymous site visitors |
+
+## Where the data comes from
+
+Nothing new is tracked and nothing is written to UniteHQ. `lib/command/collect.ts`
+reads rows that already exist (an Arcade round, a chat message, a clip sent to a
+coach, a finished drill) with the saved UniteHQ connection and turns each into
+`{ person, time, tool, action }`. The Tools page lists every table it reads.
+
+Only profile id, timestamp and a generic action are selected. Message bodies,
+video titles and player names are never read.
+
+- `GET /api/command/overview` — people, sign-ins, activity (180 days)
+- `GET /api/command/payments` — live Stripe read (`STRIPE_SECRET_KEY`, plus
+  `STRIPE_PLATFORM_SECRET_KEY` for coach Connect accounts when set)
+
+The browser does the aggregation (`lib/command/aggregate.ts`), so changing the
+range or the team filter never refetches.
+
+## Known limits
+
+- **Sign-in history.** Supabase keeps only each account's latest sign-in, so
+  "Signed in" counts people, not logins, and has no previous-period comparison.
+- **Viewing is invisible.** Someone who opens a page and creates nothing leaves
+  no row. Only UniteHQ's own `user_activity` log records opens, and it covers a
+  few screens.
+- **Team accounts** (`platform_admins`, `to_delete_test_users`) are hidden by
+  default; the header toggle shows them.
+- Adding a tool: add a source to `SOURCES` in `collect.ts` and point it at one
+  of the eight tools in `lib/command/types.ts`. Do not add a ninth colour.
