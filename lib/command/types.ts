@@ -1,3 +1,5 @@
+import type { SourceKey } from './revenue-sources'
+
 /**
  * Command Center — shared shapes between the API and the UI.
  *
@@ -118,6 +120,25 @@ export interface Payment {
   profileId: string | null
   account: string
   failure?: string | null
+  /** Where the money came from — see lib/command/revenue-sources.ts. */
+  source: SourceKey
+  /** The person or organisation who paid, e.g. "Town of Cary". */
+  payer: string
+  /** card = charged through Stripe; outside = invoice marked paid outside Stripe (check, bank transfer). */
+  method: 'card' | 'outside'
+}
+
+/** A sent invoice nobody has paid yet. Not revenue until it is paid. */
+export interface OutstandingInvoice {
+  id: string
+  number: string | null
+  customer: string
+  source: SourceKey
+  amountCents: number
+  sentAt: string
+  dueAt: string | null
+  summary: string | null
+  account: string
 }
 
 export interface SubscriptionRow {
@@ -142,5 +163,6 @@ export interface PaymentsPayload {
   configured: { direct: boolean; platform: boolean }
   payments: Payment[]
   subscriptions: SubscriptionRow[]
+  outstanding: OutstandingInvoice[]
   warnings: string[]
 }

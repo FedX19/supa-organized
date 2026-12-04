@@ -8,6 +8,7 @@ import {
   TOOLS,
   ToolKey,
 } from './types'
+import { REVENUE_SOURCES, SourceKey } from './revenue-sources'
 
 /**
  * Pure aggregation for the Command Center. Runs in the browser so changing the
@@ -465,7 +466,26 @@ export interface RevenuePoint {
   full: string
   cents: number
   count: number
+  bySource: Record<SourceKey, number>
 }
+
+export interface PayerTotal {
+  name: string
+  cents: number
+  count: number
+}
+
+export interface SourceTotal {
+  key: SourceKey
+  label: string
+  color: string
+  blurb: string
+  cents: number
+  count: number
+  payers: PayerTotal[]
+}
+
+export type PeriodKey = 'lifetime' | 'year' | 'month' | 'week' | 'today'
 
 export interface PeriodTotal {
   label: string
@@ -486,6 +506,10 @@ export interface RevenueSummary {
   month: PeriodTotal
   year: PeriodTotal
   series: Record<Grain, RevenuePoint[]>
+  /** Revenue split by source for each headline period, biggest first. */
+  sources: Record<PeriodKey, SourceTotal[]>
+  /** Money collected outside Stripe (invoices marked paid by check or bank transfer), lifetime. */
+  outsideCents: number
 }
 
 function startOfWeek(d: Date): Date {
@@ -553,7 +577,8 @@ export function revenueSummary(
   now: Date = new Date()
 ): RevenueSummary {
   const internal = new Set(overview.people.filter((p) => p.internal).map((p) => p.id))
-  const kept: { ms: number; cents: number }[] = []
+  const kept: { ms: number; cents: number; source: SourceKey; payer: string }[] = []
+  let outsideCents = 0
   let refundedCents = 0
   for (const pay of payments.payments) {
     if (pay.status === 'failed') continue
@@ -563,21 +588,51 @@ export function revenueSummary(
     refundedCents += pay.refundedCents
     const net = pay.amountCents - pay.refundedCents
     if (net <= 0) continue
-    kept.push({ ms, cents: net })
+    kept.push({ ms, cents: net, source: pay.source ?? 'other', payer: pay.payer || pay.name || pay.email || 'Unknown payer' })
+    if (pay.method === 'outside') outsideCents += net
   }
   kept.sort((a, b) => a.ms - b.ms)
   const firstMs = kept.length ? kept[0].ms : null
 
+  const emptySources = () =>
+    Object.fromEntries(REVENUE_SOURCES.map((s) => [s.key, 0])) as Record<SourceKey, number>
   const sumBetween = (fromMs: number, toMs: number) => {
     let cents = 0
     let count = 0
+    const bySource = emptySources()
     for (const k of kept) {
       if (k.ms >= fromMs && k.ms < toMs) {
         cents += k.cents
         count++
+        bySource[k.source] += k.cents
       }
     }
-    return { cents, count }
+    return { cents, count, bySource }
+  }
+  const sourcesBetween = (fromMs: number, toMs: number): SourceTotal[] => {
+    const acc = new Map<SourceKey, { cents: number; count: number; payers: Map<string, PayerTotal> }>()
+    for (const k of kept) {
+      if (k.ms < fromMs || k.ms >= toMs) continue
+      const a = acc.get(k.source) ?? { cents: 0, count: 0, payers: new Map() }
+      a.cents += k.cents
+      a.count++
+      const p = a.payers.get(k.payer) ?? { name: k.payer, cents: 0, count: 0 }
+      p.cents += k.cents
+      p.count++
+      a.payers.set(k.payer, p)
+      acc.set(k.source, a)
+    }
+    return REVENUE_SOURCES.filter((s) => acc.has(s.key))
+      .map((s) => {
+        const a = acc.get(s.key)!
+        return {
+          ...s,
+          cents: a.cents,
+          count: a.count,
+          payers: Array.from(a.payers.values()).sort((x, y) => y.cents - x.cents),
+        }
+      })
+      .sort((x, y) => y.cents - x.cents)
   }
 
   const series = {} as Record<Grain, RevenuePoint[]>
@@ -592,8 +647,8 @@ export function revenueSummary(
     const points: RevenuePoint[] = []
     for (let start = first; start <= current; start = shift(grain, start, 1)) {
       const end = shift(grain, start, 1)
-      const { cents, count } = sumBetween(start.getTime(), end.getTime())
-      points.push({ key: `${grain}-${dayKey(start)}`, ...pointLabels(grain, start), cents, count })
+      const { cents, count, bySource } = sumBetween(start.getTime(), end.getTime())
+      points.push({ key: `${grain}-${dayKey(start)}`, ...pointLabels(grain, start), cents, count, bySource })
     }
     series[grain] = points
   }
@@ -632,5 +687,13 @@ export function revenueSummary(
     month: period('month', 'This month', 'last month'),
     year: period('year', 'This year', 'last year'),
     series,
+    sources: {
+      lifetime: sourcesBetween(Number.NEGATIVE_INFINITY, now.getTime() + 1),
+      year: sourcesBetween(startOf('year', now).getTime(), now.getTime() + 1),
+      month: sourcesBetween(startOf('month', now).getTime(), now.getTime() + 1),
+      week: sourcesBetween(startOf('week', now).getTime(), now.getTime() + 1),
+      today: sourcesBetween(startOf('day', now).getTime(), now.getTime() + 1),
+    },
+    outsideCents,
   }
 }

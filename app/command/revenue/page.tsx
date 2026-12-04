@@ -4,8 +4,181 @@ import { useMemo, useState } from 'react'
 import { useCommand } from '@/components/command/CommandProvider'
 import { RevenueBars } from '@/components/command/charts'
 import { Card, Empty, KpiTile, Segmented, Skeleton, Sparkline } from '@/components/command/ui'
-import { fmtInt, fmtMoney, Grain, PeriodTotal, revenueSummary } from '@/lib/command/aggregate'
-import type { SubscriptionRow } from '@/lib/command/types'
+import { fmtInt, fmtMoney, Grain, PeriodKey, PeriodTotal, revenueSummary, SourceTotal } from '@/lib/command/aggregate'
+import type { OutstandingInvoice, SubscriptionRow } from '@/lib/command/types'
+import { SOURCE_BY_KEY } from '@/lib/command/revenue-sources'
+
+const PERIODS: { value: PeriodKey; label: string; name: string }[] = [
+  { value: 'lifetime', label: 'Lifetime', name: 'all time' },
+  { value: 'year', label: 'Year', name: 'this year' },
+  { value: 'month', label: 'Month', name: 'this month' },
+  { value: 'week', label: 'Week', name: 'this week' },
+  { value: 'today', label: 'Today', name: 'today' },
+]
+
+/** Revenue by source for one period: share bar per source, tap to see who paid. */
+function SourceBreakdown({ sources, periodName }: { sources: SourceTotal[]; periodName: string }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const total = sources.reduce((a, s) => a + s.cents, 0)
+  if (total === 0) return <Empty title={`No revenue ${periodName}`} />
+  return (
+    <div>
+      {/* One bar showing the whole mix at a glance */}
+      <div className="mb-5 flex h-3 w-full overflow-hidden rounded-full bg-[var(--cc-raised)]" role="img" aria-label="Share of revenue by source">
+        {sources.map((s) => (
+          <span
+            key={s.key}
+            className="h-full border-r-2 border-[var(--cc-surface)] last:border-r-0"
+            style={{ width: `${(s.cents / total) * 100}%`, background: s.color }}
+            title={`${s.label}: ${fmtMoney(s.cents)} (${Math.round((s.cents / total) * 100)}%)`}
+          />
+        ))}
+      </div>
+      <ul className="divide-y divide-[var(--cc-line)]">
+        {sources.map((s) => {
+          const pct = Math.round((s.cents / total) * 100)
+          const isOpen = open === s.key
+          return (
+            <li key={s.key}>
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : s.key)}
+                aria-expanded={isOpen}
+                className="flex w-full items-center gap-3 py-3 text-left"
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{s.label}</span>
+                  <span className="block truncate text-[11px] text-[var(--cc-faint)]">
+                    {s.payers.length === 1 ? s.payers[0].name : `${fmtInt(s.payers.length)} payers`} · {fmtInt(s.count)}{' '}
+                    {s.count === 1 ? 'payment' : 'payments'}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block text-sm font-semibold cc-num">{fmtMoney(s.cents)}</span>
+                  <span className="block text-[11px] text-[var(--cc-muted)] cc-num">{pct}%</span>
+                </span>
+                <span className="w-4 shrink-0 text-center text-[var(--cc-faint)]" aria-hidden>
+                  {isOpen ? '−' : '+'}
+                </span>
+              </button>
+              {isOpen ? (
+                <div className="pb-3 pl-6">
+                  <p className="mb-2 text-[11px] text-[var(--cc-faint)]">{s.blurb}</p>
+                  <ul className="space-y-1.5">
+                    {s.payers.slice(0, 12).map((p) => (
+                      <li key={p.name} className="flex items-baseline justify-between gap-3 text-xs">
+                        <span className="truncate text-[var(--cc-muted)]">
+                          {p.name} <span className="text-[var(--cc-faint)]">· {fmtInt(p.count)}</span>
+                        </span>
+                        <span className="shrink-0 font-medium cc-num">{fmtMoney(p.cents)}</span>
+                      </li>
+                    ))}
+                    {s.payers.length > 12 ? (
+                      <li className="text-[11px] text-[var(--cc-faint)]">and {fmtInt(s.payers.length - 12)} more</li>
+                    ) : null}
+                  </ul>
+                </div>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+const DAY_MS = 864e5
+
+/** Sent invoices nobody has paid. Shown apart from revenue: it is not money yet. */
+function Outstanding({ invoices }: { invoices: OutstandingInvoice[] }) {
+  const now = Date.now()
+  const total = invoices.reduce((a, i) => a + i.amountCents, 0)
+  const overdue = invoices.filter((i) => i.dueAt && Date.parse(i.dueAt) < now)
+  const byCustomer = new Map<string, { cents: number; count: number }>()
+  for (const i of invoices) {
+    const c = byCustomer.get(i.customer) ?? { cents: 0, count: 0 }
+    c.cents += i.amountCents
+    c.count++
+    byCustomer.set(i.customer, c)
+  }
+  return (
+    <Card
+      title="Invoices waiting to be paid"
+      hint="Sent from Stripe but not paid there yet. Not counted as revenue until they are."
+      action={
+        <span className="text-right">
+          <span className="block text-lg font-semibold cc-num">{fmtMoney(total)}</span>
+          <span className="block text-[11px] text-[var(--cc-muted)]">
+            {fmtInt(invoices.length)} {invoices.length === 1 ? 'invoice' : 'invoices'}
+            {overdue.length ? ` · ${fmtInt(overdue.length)} past due` : ''}
+          </span>
+        </span>
+      }
+    >
+      <ul className="mb-4 flex flex-wrap gap-2">
+        {Array.from(byCustomer.entries()).map(([name, c]) => (
+          <li key={name} className="rounded-lg bg-[var(--cc-raised)] px-3 py-2 text-xs ring-1 ring-[var(--cc-line)]">
+            <span className="font-medium">{name}</span>
+            <span className="ml-2 text-[var(--cc-muted)] cc-num">
+              {fmtMoney(c.cents)} · {fmtInt(c.count)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="max-h-96 overflow-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 bg-[var(--cc-surface)] text-[11px] uppercase tracking-wide text-[var(--cc-faint)]">
+            <tr>
+              <th className="py-2 pr-3 font-medium">Invoice</th>
+              <th className="px-3 py-2 font-medium">For</th>
+              <th className="px-3 py-2 font-medium">Due</th>
+              <th className="py-2 pl-3 text-right font-medium">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invoices.map((i) => {
+              const late = i.dueAt ? Math.floor((now - Date.parse(i.dueAt)) / DAY_MS) : null
+              return (
+                <tr key={i.id} className="border-t border-[var(--cc-line)]">
+                  <td className="py-2 pr-3">
+                    <a
+                      href={`https://dashboard.stripe.com/invoices/${i.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline-offset-2 hover:underline"
+                    >
+                      {i.customer}
+                    </a>
+                    <span className="block text-[var(--cc-faint)]">
+                      {i.number ?? 'Invoice'} · sent {new Date(i.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-[var(--cc-muted)]">
+                    <span className="block max-w-[280px] truncate">{i.summary ?? '—'}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {i.dueAt ? new Date(i.dueAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                    {late !== null && late > 0 ? (
+                      <span className="block text-[#fbb315]">
+                        <span aria-hidden>! </span>
+                        {fmtInt(late)} days past due
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pl-3 text-right font-medium cc-num">{fmtMoney(i.amountCents)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-[11px] text-[var(--cc-faint)]">
+        Paid by check or bank transfer? In Stripe open the invoice, choose “Mark as paid”, then “Paid outside of Stripe”. It then counts here as revenue under its source.
+      </p>
+    </Card>
+  )
+}
 
 const GRAINS: { value: Grain; label: string; title: string; hint: string }[] = [
   { value: 'day', label: 'Daily', title: 'Revenue per day', hint: 'Last 30 days' },
@@ -80,6 +253,7 @@ function SubList({ rows, empty, when, onPick }: { rows: SubscriptionRow[]; empty
 export default function RevenuePage() {
   const { view, overview, payments, paymentsError, loading, filters, openPerson } = useCommand()
   const [grain, setGrain] = useState<Grain>('month')
+  const [mixPeriod, setMixPeriod] = useState<PeriodKey>('year')
   const summary = useMemo(
     () => (overview && payments ? revenueSummary(overview, payments, filters.includeTeam) : null),
     [overview, payments, filters.includeTeam]
@@ -185,8 +359,28 @@ export default function RevenuePage() {
               </>
             )}
           </Card>
+          {summary.lifetime.count > 0 ? (
+            <Card
+              title="Where it comes from"
+              hint={`Net revenue by source, ${PERIODS.find((x) => x.value === mixPeriod)!.name} · tap a source to see who paid${
+                summary.outsideCents ? ` · includes ${fmtMoney(summary.outsideCents)} paid outside Stripe` : ''
+              }`}
+              action={
+                <Segmented
+                  label="Period for revenue sources"
+                  value={mixPeriod}
+                  onChange={setMixPeriod}
+                  options={PERIODS.map(({ value, label }) => ({ value, label }))}
+                />
+              }
+            >
+              <SourceBreakdown sources={summary.sources[mixPeriod]} periodName={PERIODS.find((x) => x.value === mixPeriod)!.name} />
+            </Card>
+          ) : null}
         </>
       ) : null}
+
+      {payments?.outstanding?.length ? <Outstanding invoices={payments.outstanding} /> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile label="Monthly recurring" value={fmtMoney(k.mrrCents ?? 0)} compareLabel="" footnote={`${fmtInt(k.activeSubs ?? 0)} active subscriptions`} />
@@ -224,6 +418,7 @@ export default function RevenuePage() {
                 <tr>
                   <th className="px-5 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Customer</th>
+                  <th className="px-3 py-2.5 font-medium">Source</th>
                   <th className="px-3 py-2.5 font-medium">For</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                   <th className="px-5 py-2.5 text-right font-medium">Amount</th>
@@ -238,7 +433,14 @@ export default function RevenuePage() {
                   >
                     <td className="whitespace-nowrap px-5 py-2.5 text-xs text-[var(--cc-muted)]">{shortDate(pay.t)}</td>
                     <td className="px-3 py-2.5">
-                      <span className="block max-w-[220px] truncate">{pay.name || pay.email || 'Unknown'}</span>
+                      <span className="block max-w-[220px] truncate">{pay.payer || pay.name || pay.email || 'Unknown'}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ background: SOURCE_BY_KEY[pay.source ?? 'other'].color }} aria-hidden />
+                        {SOURCE_BY_KEY[pay.source ?? 'other'].label}
+                      </span>
+                      {pay.method === 'outside' ? <span className="block text-[var(--cc-faint)]">Paid outside Stripe</span> : null}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-[var(--cc-muted)]">
                       <span className="block max-w-[260px] truncate">{pay.description || pay.account}</span>

@@ -59,3 +59,21 @@ zone, with weeks starting Monday. Each period is compared with the same stretch
 of the previous period (e.g. Dec 1–4 against Nov 1–4), and the whole previous
 period is shown beside it. The payments route reads every charge, with a safety
 stop at 10,000 that is reported if hit.
+
+## Where revenue comes from
+
+Every payment gets a source from the ordered rules in
+`lib/command/revenue-sources.ts`: Memberships → Next Level Swings → invoices
+(league invoices are Leagues, any other invoice is Programs, e.g. Town of Cary)
+→ direct payments from a league's invoice email are Leagues → Other. The
+Revenue page shows the mix per period, who paid within each source, and the
+chart is stacked by source.
+
+Invoices are read once per load (`indexInvoices` in `lib/command/payments.ts`)
+to link card payments to what they paid for, to count invoices marked "paid
+outside of Stripe" (check, bank transfer) as revenue, and to list sent invoices
+that are still unpaid. Unpaid invoices are never counted as revenue.
+
+Stripe dates an out-of-Stripe payment to the moment it was marked paid. To date
+it to the day the money actually arrived, add `paid_on` = `YYYY-MM-DD` to the
+invoice's metadata.

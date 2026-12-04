@@ -3,6 +3,7 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DayPoint, fmtInt, fmtMoney, FunnelStep, RevenuePoint, ToolStat } from '@/lib/command/aggregate'
 import { TOOLS, TOOL_BY_KEY, ToolKey } from '@/lib/command/types'
+import { REVENUE_SOURCES } from '@/lib/command/revenue-sources'
 import { Empty } from './ui'
 
 const AXIS = { fill: '#8a8a8a', fontSize: 11 }
@@ -308,41 +309,59 @@ export function FunnelBars({ steps }: { steps: FunnelStep[] }) {
   )
 }
 
-/** Revenue per period. One series, so the card title names it and there is no legend. */
-export function RevenueBars({ points, color = '#0aac23' }: { points: RevenuePoint[]; color?: string }) {
-  const data = points.map((p) => ({ label: p.label, full: p.full, v: p.cents, count: p.count }))
+/** Revenue per period, stacked by where it came from. Fixed colour per source. */
+export function RevenueBars({ points }: { points: RevenuePoint[] }) {
+  const used = REVENUE_SOURCES.filter((src) => points.some((p) => p.bySource[src.key] > 0))
+  const data = points.map((p) => ({ label: p.label, full: p.full, total: p.cents, count: p.count, ...p.bySource }))
   return (
-    <div className="h-64 w-full sm:h-72">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
-          <CartesianGrid stroke={GRID} vertical={false} />
-          <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} minTickGap={20} />
-          <YAxis
-            width={54}
-            tick={AXIS}
-            axisLine={false}
-            tickLine={false}
-            tickFormatter={(v: number) => (v >= 100000 ? `$${Math.round(v / 100000)}k` : `$${Math.round(v / 100)}`)}
-          />
-          <Tooltip
-            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-            content={({ active, payload }) => {
-              if (!active || !payload?.length) return null
-              const row = payload[0].payload as { full: string; v: number; count: number }
-              return (
-                <TipBox
-                  title={row.full}
-                  rows={[
-                    { name: 'Collected', value: fmtMoney(row.v), color },
-                    { name: 'Payments', value: fmtInt(row.count) },
-                  ]}
-                />
-              )
-            }}
-          />
-          <Bar dataKey="v" fill={color} radius={[4, 4, 0, 0]} maxBarSize={42} isAnimationActive={false} />
-        </BarChart>
-      </ResponsiveContainer>
+    <div>
+      <div className="h-64 w-full sm:h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
+            <CartesianGrid stroke={GRID} vertical={false} />
+            <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} minTickGap={20} />
+            <YAxis
+              width={54}
+              tick={AXIS}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(v: number) => (v >= 100000 ? `$${Math.round(v / 100000)}k` : `$${Math.round(v / 100)}`)}
+            />
+            <Tooltip
+              cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null
+                const row = payload[0].payload as { full: string; total: number; count: number } & Record<string, number>
+                const rows = REVENUE_SOURCES.filter((src) => row[src.key] > 0).map((src) => ({
+                  name: src.label,
+                  value: fmtMoney(row[src.key]),
+                  color: src.color,
+                }))
+                return (
+                  <TipBox
+                    title={`${row.full} · ${fmtInt(row.count)} ${row.count === 1 ? 'payment' : 'payments'}`}
+                    rows={rows.length ? rows : [{ name: 'No payments', value: '$0' }]}
+                    total={rows.length > 1 ? fmtMoney(row.total) : undefined}
+                  />
+                )
+              }}
+            />
+            {REVENUE_SOURCES.map((src) => (
+              <Bar key={src.key} dataKey={src.key} stackId="r" fill={src.color} stroke={SURFACE} strokeWidth={1} maxBarSize={42} isAnimationActive={false} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {used.length > 1 ? (
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
+          {used.map((src) => (
+            <li key={src.key} className="flex items-center gap-1.5 text-xs text-[#9c9c9c]">
+              <span className="h-2 w-2 rounded-full" style={{ background: src.color }} />
+              {src.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }
