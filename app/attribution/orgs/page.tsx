@@ -26,6 +26,9 @@ type OrgRow = {
   pages: string[]
   clicked_signup: boolean
   clicked_unite: boolean
+  trial_form_started?: boolean
+  trial_requested?: string | null
+  trial_activated?: string | null
   url: string | null
 }
 
@@ -111,6 +114,8 @@ export default function AttributionOrgsPage() {
   const visited = rows.filter((r) => r.visited).length
   const signups = rows.filter((r) => r.clicked_signup).length
   const unite = rows.filter((r) => r.clicked_unite).length
+  const trialsStarted = rows.filter((r) => r.trial_activated).length
+  const trialsSignedUp = rows.filter((r) => r.trial_requested).length
 
   const chips: { id: Filter; label: string }[] = [
     { id: 'all', label: 'All' },
@@ -151,6 +156,12 @@ export default function AttributionOrgsPage() {
         />
         <KpiCard label="Clicked signup" value={formatNumber(signups)} hint="Contact, form, or league onboard" tone="amber" />
         <KpiCard label="Clicked UniteHQ" value={formatNumber(unite)} hint="Left for unite-hq.com" tone="emerald" />
+        <KpiCard
+          label="Free trials started"
+          value={formatNumber(trialsStarted)}
+          hint={`${formatNumber(trialsSignedUp)} signed up · started = email confirmed`}
+          tone="emerald"
+        />
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         {chips.map((chip) => (
@@ -181,6 +192,7 @@ export default function AttributionOrgsPage() {
               <th className="px-3 py-3 font-medium">Pages</th>
               <th className="px-3 py-3 font-medium">Signup</th>
               <th className="px-3 py-3 font-medium">UniteHQ</th>
+              <th className="px-3 py-3 font-medium">Free trial</th>
             </tr>
           </thead>
           <tbody>
@@ -229,6 +241,21 @@ export default function AttributionOrgsPage() {
                 </td>
                 <td className="px-3 py-3">{row.clicked_signup ? 'Yes' : '—'}</td>
                 <td className="px-3 py-3">{row.clicked_unite ? 'Yes' : '—'}</td>
+                <td className="px-3 py-3 text-xs">
+                  {row.trial_activated ? (
+                    <span className="font-medium text-emerald-300">
+                      Started <ClientWhen iso={row.trial_activated} mode="when" />
+                    </span>
+                  ) : row.trial_requested ? (
+                    <span className="text-amber-300">
+                      Signed up, email not confirmed <ClientWhen iso={row.trial_requested} mode="when" />
+                    </span>
+                  ) : row.trial_form_started ? (
+                    <span className="text-slate-300">Opened the form</span>
+                  ) : (
+                    '—'
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

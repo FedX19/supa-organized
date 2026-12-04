@@ -23,6 +23,10 @@ export type OrgVisitRow = OutreachOrg & {
   pages: string[]
   clicked_signup: boolean
   clicked_unite: boolean
+  /** Free league trial funnel on UniteHQ, by outreach code. */
+  trial_form_started: boolean
+  trial_requested: string | null
+  trial_activated: string | null
 }
 
 const CODE_RE = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -93,6 +97,11 @@ function hrefOf(ev: AttributionEvent): string {
   return `${href} ${ev.landing_url || ''}`.toLowerCase()
 }
 
+function meta_form(ev: AttributionEvent): string {
+  const meta = ev.meta
+  return meta && typeof meta.form_type === 'string' ? meta.form_type : ''
+}
+
 function clickedSignup(ev: AttributionEvent): boolean {
   const type = (ev.event_type || '').toLowerCase()
   if (type === 'form_submit') return true
@@ -139,6 +148,9 @@ export function aggregateOrgs(events: AttributionEvent[], registry: OutreachOrg[
       pages: [],
       clicked_signup: false,
       clicked_unite: false,
+      trial_form_started: false,
+      trial_requested: null,
+      trial_activated: null,
     }
     byCode.set(code, row)
     return row
@@ -179,6 +191,17 @@ export function aggregateOrgs(events: AttributionEvent[], registry: OutreachOrg[
         set.add(ev.session_id)
         sessions.set(code, set)
       }
+    }
+    const isTrialForm = meta_form(ev) === 'league_trial'
+    if (isTrialForm && (type === 'form_start' || type === 'form_submit')) row.trial_form_started = true
+    // The signup itself and the confirmed email are sent by UniteHQ's server.
+    if (type === 'trial_requested' || (isTrialForm && type === 'form_submit')) {
+      if (!row.trial_requested || ev.created_at < row.trial_requested) row.trial_requested = ev.created_at
+    }
+    if (type === 'trial_activated') {
+      row.trial_form_started = true
+      if (!row.trial_requested) row.trial_requested = ev.created_at
+      if (!row.trial_activated || ev.created_at < row.trial_activated) row.trial_activated = ev.created_at
     }
     if (clickedSignup(ev)) row.clicked_signup = true
     if (clickedUnite(ev)) row.clicked_unite = true

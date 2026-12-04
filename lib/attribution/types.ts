@@ -98,5 +98,10 @@ export type AttributionEventInput = {
   org_code?: string
   actor?: string
   js?: boolean
+  /**
+   * The visitor's browser, sent by UniteHQ when its server relays an event.
+   * Used only to tell people from bots; it is never stored.
+   */
+  visitor_ua?: string
   nav?: 'document' | 'beacon' | 'pixel'
 }

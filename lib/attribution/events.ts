@@ -141,6 +141,7 @@ export function parseTrackBody(raw: unknown): AttributionEventInput | null {
           : undefined,
     actor: typeof o.actor === 'string' ? o.actor : undefined,
     js: typeof o.js === 'boolean' ? o.js : undefined,
+    visitor_ua: typeof o.visitor_ua === 'string' ? o.visitor_ua.slice(0, 300) : undefined,
     nav:
       o.nav === 'document' || o.nav === 'beacon' || o.nav === 'pixel' ? o.nav : undefined,
   }
@@ -216,7 +217,11 @@ export async function insertAttributionEvents(
     region: headers?.get('x-mdc-visitor-region') || undefined,
     city: headers?.get('x-mdc-visitor-city') || undefined,
   } : options?.edgeGeo
-  const ua = (trustedForward ? headers?.get('x-mdc-visitor-ua') : null) || options?.userAgent || null
+  const requestUa = options?.userAgent || null
+  const forwardedUa = trustedForward ? headers?.get('x-mdc-visitor-ua') || null : null
+  // UniteHQ relays its events from its own server, so the request itself
+  // looks like a script. When it does, it tells us the visitor's browser.
+  const relayed = /undici|node|vercel/i.test(requestUa || '')
   const origin = headers?.get('origin') || ''
   const forwardedActor = headers?.get('x-mdc-actor')
   const purpose = trustedForward
@@ -246,6 +251,7 @@ export async function insertAttributionEvents(
       (input.actor || '').toLowerCase() === 'agent' || (forwardedActor || '').toLowerCase() === 'agent'
         ? 'agent'
         : null
+    const ua = forwardedUa || (relayed && input.visitor_ua ? input.visitor_ua : null) || requestUa
     const classified = classifyVisit({
       userAgent: ua,
       actor,
