@@ -7,9 +7,10 @@ import { ActivityFeed } from '@/components/command/ActivityFeed'
 import { ActivityByTool, DayBars, FunnelBars, Heatmap, ToolRanking, TrendArea } from '@/components/command/charts'
 import { Avatar, Card, Empty, KpiTile, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
 import { fmtInt, fmtMoney, timeAgo } from '@/lib/command/aggregate'
+import { buildTrials, summarizeTrials, trialsInRange } from '@/lib/command/trials'
 
 export default function OverviewPage() {
-  const { view, loading, filters, openPerson, paymentsError, payments } = useCommand()
+  const { view, loading, filters, openPerson, paymentsError, payments, overview, lastLoadedAt } = useCommand()
   const router = useRouter()
 
   if (loading || !view) {
@@ -29,6 +30,11 @@ export default function OverviewPage() {
   const k = view.kpis
   const topPeople = view.people.filter((r) => r.actions > 0 || r.status === 'active' || r.status === 'new').slice(0, 7)
   const revenueLoading = !payments && !paymentsError
+  const trialRows = overview ? buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: filters.includeTeam }) : []
+  const trials = {
+    ...summarizeTrials(trialsInRange(trialRows, view.rangeStart)),
+    activeNow: summarizeTrials(trialRows).activeNow,
+  }
 
   return (
     <div className="space-y-4">
@@ -115,6 +121,32 @@ export default function OverviewPage() {
           <Heatmap heat={view.heat} max={view.heatMax} />
         </Card>
       </div>
+
+      {trials.signedUp > 0 || trials.activeNow > 0 ? (
+        <Card
+          title="Free league trials"
+          hint={`Last ${filters.days} days`}
+          action={
+            <Link href="/command/trials" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
+              Open league trials
+            </Link>
+          }
+        >
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+            {[
+              ['Signed up', trials.signedUp],
+              ['Started', trials.started],
+              ['In trial now', trials.activeNow],
+              ['Became paying', trials.paying],
+            ].map(([label, value]) => (
+              <div key={label as string}>
+                <dt className="text-xs text-[var(--cc-muted)]">{label}</dt>
+                <dd className="mt-1 text-2xl font-semibold cc-num">{fmtInt(value as number)}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="From account to paying" hint="Where people drop off">

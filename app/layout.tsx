@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'SupaOrganized - Master Your Supabase Users',
-  description: 'Search and manage your Supabase users with ease. Connect your database and get instant insights into your users, organizations, and teams.',
+  title: 'Press Box · Modern Day Coach command center',
+  description: 'See the whole game: who is signing up, what they use, and what they pay, across Modern Day Coach and UniteHQ.',
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -15,14 +15,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'SupaOrganized',
+    title: 'Press Box',
   },
   formatDetection: {
     telephone: false,
   },
-  applicationName: 'SupaOrganized',
+  applicationName: 'Press Box',
   keywords: ['supabase', 'database', 'users', 'management', 'admin', 'dashboard'],
-  authors: [{ name: 'SupaOrganized' }],
+  authors: [{ name: 'Press Box' }],
 }
 
 export const viewport: Viewport = {
@@ -30,7 +30,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
-  themeColor: '#f59e0b',
+  themeColor: '#F66921',
 }
 
 export default function RootLayout({
@@ -44,7 +44,7 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="SupaOrganized" />
+        <meta name="apple-mobile-web-app-title" content="Press Box" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className="bg-background min-h-screen antialiased overflow-x-hidden">

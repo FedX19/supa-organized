@@ -38,6 +38,7 @@ const ICON = {
   list: 'M4 6h16M4 12h10M4 18h13',
   money: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V6m0 12v-2m9-4a9 9 0 11-18 0 9 9 0 0118 0z',
   bolt: 'M13 10V3L4 14h7v7l9-11h-7z',
+  clock: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
   trend: 'M3 3v18h18M7 15l4-4 3 2 5-7',
   globe: 'M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9',
   screen: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
@@ -57,6 +58,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { product: 'command', view: 'overview', name: 'Overview', href: '/command', icon: ICON.grid },
       { product: 'command', view: 'people', name: 'People', href: '/command/people', icon: ICON.people },
+      { product: 'command', view: 'trials', name: 'League trials', href: '/command/trials', icon: ICON.clock },
       { product: 'command', view: 'tools', name: 'Tools', href: '/command/tools', icon: ICON.list },
       { product: 'command', view: 'revenue', name: 'Revenue', href: '/command/revenue', icon: ICON.money },
       { product: 'command', view: 'live', name: 'Live', href: '/command/live', icon: ICON.bolt, live: true },
@@ -97,7 +99,7 @@ export function navTitle(product: ProductId, activeView?: string): string {
     const hit = section.items.find((i) => i.product === product && i.view === view)
     if (hit) return hit.name
   }
-  return 'SupaOrganized'
+  return 'Press Box'
 }
 
 export function Sidebar({

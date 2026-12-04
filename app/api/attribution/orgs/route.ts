@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
           {
             ok: false,
             migrationRequired: true,
-            error: 'Run supabase/migrations/20261127180000_outreach_orgs.sql in the SupaOrganized SQL editor',
+            error: 'Run supabase/migrations/20261127180000_outreach_orgs.sql in the Press Box SQL editor (the Supabase project named SupaOrgnaized)',
             links,
           },
           { status: 503 }

@@ -171,7 +171,7 @@ export function generateWeeklyReportHTML(data: WeeklyReportData): string {
 
 <!-- HEADER -->
 <tr><td style="background:#1a1a1a;padding:24px;border-radius:8px 8px 0 0;">
-  <div style="font-size:20px;font-weight:bold;color:#f59e0b;">SupaOrganized</div>
+  <div style="font-size:20px;font-weight:bold;color:#f59e0b;">Press Box</div>
   <div style="font-size:14px;color:#ffffff;margin-top:8px;">Weekly Report — ${formatDateRange(data.weekStart, data.weekEnd)}</div>
   <div style="font-size:12px;color:#94a3b8;margin-top:4px;">Generated ${new Date(data.generatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</div>
 </td></tr>
@@ -216,7 +216,7 @@ export function generateWeeklyReportHTML(data: WeeklyReportData): string {
   html += `
 <tr><td style="background:#f8fafc;padding:20px;text-align:center;border-radius:0 0 8px 8px;">
   <a href="${supaUrl}" style="color:#f59e0b;text-decoration:none;font-weight:bold;font-size:14px;">View full analytics &rarr;</a>
-  <div style="font-size:12px;color:#94a3b8;margin-top:8px;">Sent by SupaOrganized &bull; ${formatShortDate(data.generatedAt)}</div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:8px;">Sent by Press Box &bull; ${formatShortDate(data.generatedAt)}</div>
   <div style="font-size:11px;color:#94a3b8;margin-top:4px;">You're receiving this as the account owner.</div>
 </td></tr>
 

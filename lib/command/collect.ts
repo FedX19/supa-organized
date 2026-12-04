@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/metrics/fetch-all'
 import { resolveIdentityGraph } from '@/lib/metrics/identity'
-import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey } from './types'
+import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
 
 /**
  * Builds the "who did what" stream from the real saved records in UniteHQ.
@@ -228,6 +228,58 @@ function accessLabel(m: { status: string | null; billingMode: string | null; sou
   return parts.join(' · ')
 }
 
+/**
+ * Free league trials and who has since become a paying league director.
+ * Read-only. A database without the trial tables simply has no trials.
+ */
+async function collectTrials(client: SupabaseClient): Promise<TrialRow[]> {
+  const [trials, leagues] = await Promise.all([
+    fetchAll<Row>(client, 'mdc_league_director_trials', {
+      columns:
+        'id, email, league_name, source, contact_name, phone, city, state, team_count, org_code, attribution, created_at, claimed_profile_id, claimed_at, expires_at, revoked_at',
+      orderBy: 'created_at',
+      ascending: false,
+    }),
+    fetchAll<Row>(client, 'mdc_league_agreements', {
+      columns: 'director_profile_id, contact_email, status',
+      orderBy: 'director_profile_id',
+      filter: (q) => q.in('status', ['active', 'past_due']),
+    }),
+  ])
+  if (trials.error) return []
+  const payingIds = new Set<string>()
+  const payingEmails = new Set<string>()
+  for (const row of leagues.error ? [] : leagues.rows) {
+    const id = str(row.director_profile_id)
+    const email = str(row.contact_email)?.toLowerCase()
+    if (id) payingIds.add(id)
+    if (email) payingEmails.add(email)
+  }
+  return trials.rows.map((row) => {
+    const email = str(row.email) ?? ''
+    const profileId = str(row.claimed_profile_id) ?? null
+    const attribution = (row.attribution && typeof row.attribution === 'object' ? row.attribution : {}) as Row
+    return {
+      id: str(row.id) ?? email,
+      email,
+      name: str(row.contact_name) ?? null,
+      league: str(row.league_name) ?? null,
+      place: [str(row.city), str(row.state)].filter(Boolean).join(', ') || null,
+      teams: typeof row.team_count === 'number' ? row.team_count : null,
+      phone: str(row.phone) ?? null,
+      orgCode: str(row.org_code) ?? null,
+      from: str(attribution.utm_source) ?? null,
+      selfServe: row.source === 'self_serve',
+      requestedAt: str(row.created_at) ?? new Date(0).toISOString(),
+      startedAt: str(row.claimed_at) ?? null,
+      expiresAt: str(row.expires_at) ?? null,
+      endedEarly: Boolean(row.revoked_at),
+      profileId,
+      converted: Boolean((profileId && payingIds.has(profileId)) || payingEmails.has(email.toLowerCase())),
+    }
+  })
+}
+
 export async function collectOverview(
   client: SupabaseClient,
   options: { windowDays: number; now?: Date }
@@ -235,7 +287,8 @@ export async function collectOverview(
   const now = options.now ?? new Date()
   const sinceIso = new Date(now.getTime() - options.windowDays * 864e5).toISOString()
 
-  const [graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+  const [trials, graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+    collectTrials(client).catch(() => [] as TrialRow[]),
     resolveIdentityGraph(client),
     fetchIdSet(client, 'platform_admins', 'user_id'),
     fetchIdSet(client, 'to_delete_test_users', 'id'),
@@ -292,5 +345,6 @@ export async function collectOverview(
     signInSource: graph.signInSource,
     sources,
     warnings,
+    trials,
   }
 }

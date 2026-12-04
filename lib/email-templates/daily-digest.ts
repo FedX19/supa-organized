@@ -156,7 +156,7 @@ export function renderDailyDigest(input: DigestInput): string {
     <tr><td align="center">
       <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#111827;border:1px solid #1f2937;border-radius:14px;overflow:hidden;">
         <tr><td style="padding:24px 24px 0 24px;">
-          <p style="margin:0;color:#f59e0b;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;">SupaOrganized</p>
+          <p style="margin:0;color:#f59e0b;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;">Press Box</p>
           <h1 style="margin:6px 0 0 0;color:#f8fafc;font-size:22px;font-weight:700;">Daily digest</h1>
           <p style="margin:4px 0 0 0;color:#64748b;font-size:13px;">${esc(dateLabel)}</p>
         </td></tr>

@@ -42,7 +42,7 @@ export default function EcosystemPage() {
       </div>
     </div>
     {loading && <p className="text-slate-400 mb-4" role="status">Updating report…</p>}
-    {error && <p role="alert" className="text-amber-300 mb-4">{error}. Check that the UniteHQ connection is configured in SupaOrganized.</p>}
+    {error && <p role="alert" className="text-amber-300 mb-4">{error}. Check that the UniteHQ connection is configured in Press Box.</p>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-6">
       {cards.map(c => <Link href={c.url} key={c.name} className="rounded-2xl bg-card border border-card-border p-5 hover:border-teal-500/50">
         <p className="text-slate-400 text-sm">{c.name}</p>

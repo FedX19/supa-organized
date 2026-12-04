@@ -1,11 +1,11 @@
 {
-  "name": "SupaOrganized",
-  "short_name": "SupaOrganized",
-  "description": "Organize and manage your Supabase users",
+  "name": "Press Box",
+  "short_name": "Press Box",
+  "description": "The Modern Day Coach command center: people, trials, tools and revenue",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#0a0a0a",
-  "theme_color": "#f59e0b",
+  "theme_color": "#F66921",
   "orientation": "portrait-primary",
   "icons": [
     {

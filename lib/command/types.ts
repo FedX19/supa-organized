@@ -93,6 +93,32 @@ export interface SourceHealth {
   error?: string
 }
 
+/**
+ * A league director's free trial, read from UniteHQ. `profileId` is set once
+ * they confirm their email and the trial starts.
+ */
+export interface TrialRow {
+  id: string
+  email: string
+  name: string | null
+  league: string | null
+  place: string | null
+  teams: number | null
+  phone: string | null
+  /** Outreach code from the email link (?o=). null = found the page another way. */
+  orgCode: string | null
+  /** utm_source the director first arrived with, when known. */
+  from: string | null
+  selfServe: boolean
+  requestedAt: string
+  startedAt: string | null
+  expiresAt: string | null
+  endedEarly: boolean
+  profileId: string | null
+  /** They now direct a paying league. */
+  converted: boolean
+}
+
 export interface OverviewPayload {
   success: true
   generatedAt: string
@@ -104,6 +130,8 @@ export interface OverviewPayload {
   signInSource: 'auth_admin_api' | 'activity_fallback' | 'unavailable'
   sources: SourceHealth[]
   warnings: string[]
+  /** Free league trials, newest first. Missing on an older UniteHQ database. */
+  trials?: TrialRow[]
 }
 
 export type PaymentStatus = 'paid' | 'failed' | 'refunded'

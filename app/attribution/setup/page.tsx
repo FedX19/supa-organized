@@ -55,13 +55,13 @@ export default function AttributionSetupPage() {
     <AttributionShell activeNav="setup">
       <h2 className="text-base font-semibold text-white mb-1">Setup & cutover</h2>
       <p className="text-sm text-slate-400 mb-6 max-w-2xl">
-        MDC Track lives inside SupaOrganized as a second product. UniteHQ Usage is unchanged. You run
+        MDC Track lives inside Press Box as a second product. UniteHQ Usage is unchanged. You run
         the SQL migrations in Supabase; then point beacons at the collect URL below.
       </p>
 
       <Section title="1. Run SQL migrations (you do this)" tone="amber">
         <p className="text-sm text-slate-300 mb-3">
-          In the <strong className="text-white">SupaOrganized</strong> Supabase project (not UniteHQ
+          In the <strong className="text-white">Press Box</strong> Supabase project (not UniteHQ
           HQ), run these files in order from the SQL editor or CLI:
         </p>
         <ol className="list-decimal list-inside space-y-2 text-sm text-slate-300 font-mono">
@@ -76,7 +76,7 @@ export default function AttributionSetupPage() {
           <code className="text-teal-300">attribution_workspace_members</code>,{' '}
           <code className="text-teal-300">attribution_events</code> + RLS. Seeds workspace slug{' '}
           <code className="text-white">mdc</code>. Until you add a member row, any signed-in
-          SupaOrganized user can open MDC Track (bootstrap). After the first member, only members.
+          Press Box user can open MDC Track (bootstrap). After the first member, only members.
         </p>
       </Section>
 
@@ -150,16 +150,16 @@ MDC_TRACK_FORWARD_SECRET=... node scripts/mint-org-links.mjs batch.csv --registe
       <Section title="4. UniteHQ dual-write (optional, safe default)" tone="indigo">
         <p className="text-sm text-slate-300 mb-2">
           UniteHQ keeps writing to its own <code className="text-white">mdc_tracking_events</code>.
-          When you set the env below, it also fire-and-forgets a copy to SupaOrganized. If unset,
+          When you set the env below, it also fire-and-forgets a copy to Press Box. If unset,
           UniteHQ behaves exactly as today — no break.
         </p>
         <pre className="overflow-x-auto rounded-lg border border-card-border bg-background/60 p-3 text-xs text-slate-300">
 {`# Vercel env on unitehq (optional)
 MDC_SUPA_TRACK_URL=${collectUrl}
-# Optional shared secret (must match SupaOrganized)
+# Optional shared secret (must match Press Box)
 MDC_TRACK_FORWARD_SECRET=long-random-string
 
-# Matching secret on SupaOrganized (optional)
+# Matching secret on Press Box (optional)
 MDC_TRACK_FORWARD_SECRET=long-random-string`}
         </pre>
       </Section>
