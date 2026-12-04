@@ -23,7 +23,7 @@ Only profile id, timestamp and a generic action are selected. Message bodies,
 video titles and player names are never read.
 
 - `GET /api/command/overview` — people, sign-ins, activity (180 days)
-- `GET /api/command/payments` — live-mode Stripe only (test-mode charges, test keys and team-account payments are never counted) (`STRIPE_SECRET_KEY`, plus
+- `GET /api/command/payments` — every live charge ever (lifetime), live-mode Stripe only (test-mode charges, test keys and team-account payments are never counted) (`STRIPE_SECRET_KEY`, plus
   `STRIPE_PLATFORM_SECRET_KEY` for coach Connect accounts when set)
 
 The browser does the aggregation (`lib/command/aggregate.ts`), so changing the
@@ -49,3 +49,13 @@ and Admin (`/dashboard?view=*`) all render inside it. Colours come from one
 token set in `tailwind.config.js`: `gray` and `slate` share a neutral ramp,
 `primary` is the Command Center blue, and chart series use the palette in
 `lib/command/types.ts` (UniteHQ = blue, MDC website = aqua on every page).
+
+## Revenue periods
+
+The Revenue page shows lifetime, this year, this month, this week and today,
+plus a Daily / Weekly / Monthly / Yearly chart (`revenueSummary` in
+`lib/command/aggregate.ts`). Totals are net of refunds, in the viewer's time
+zone, with weeks starting Monday. Each period is compared with the same stretch
+of the previous period (e.g. Dec 1–4 against Nov 1–4), and the whole previous
+period is shown beside it. The payments route reads every charge, with a safety
+stop at 10,000 that is reported if hit.

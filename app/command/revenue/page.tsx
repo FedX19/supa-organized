@@ -1,10 +1,55 @@
 'use client'
 
+import { useMemo, useState } from 'react'
 import { useCommand } from '@/components/command/CommandProvider'
-import { DayBars } from '@/components/command/charts'
-import { Card, Empty, KpiTile, Skeleton } from '@/components/command/ui'
-import { fmtInt, fmtMoney } from '@/lib/command/aggregate'
+import { RevenueBars } from '@/components/command/charts'
+import { Card, Empty, KpiTile, Segmented, Skeleton, Sparkline } from '@/components/command/ui'
+import { fmtInt, fmtMoney, Grain, PeriodTotal, revenueSummary } from '@/lib/command/aggregate'
 import type { SubscriptionRow } from '@/lib/command/types'
+
+const GRAINS: { value: Grain; label: string; title: string; hint: string }[] = [
+  { value: 'day', label: 'Daily', title: 'Revenue per day', hint: 'Last 30 days' },
+  { value: 'week', label: 'Weekly', title: 'Revenue per week', hint: 'Last 26 weeks · weeks start Monday' },
+  { value: 'month', label: 'Monthly', title: 'Revenue per month', hint: 'Up to 24 months, from the first payment' },
+  { value: 'year', label: 'Yearly', title: 'Revenue per year', hint: 'Every year since the first payment' },
+]
+
+function PeriodTile({ total }: { total: PeriodTotal }) {
+  const prev = total.prevToDateCents
+  const pct = prev === null || prev === 0 ? null : Math.round(((total.cents - prev) / prev) * 100)
+  return (
+    <div className="cc-card flex flex-col p-4">
+      <p className="text-xs font-medium text-[var(--cc-muted)]">{total.label}</p>
+      <p className="mt-1.5 text-[26px] font-semibold leading-none cc-num">{fmtMoney(total.cents)}</p>
+      <p className="mt-2 min-h-[20px] text-xs text-[var(--cc-muted)]">
+        {pct !== null ? (
+          <span
+            className="mr-1.5 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold cc-num"
+            style={{
+              color: pct === 0 ? 'var(--cc-muted)' : pct > 0 ? '#4ade80' : '#f87171',
+              background: pct === 0 ? 'rgba(255,255,255,0.06)' : pct > 0 ? 'rgba(10,172,35,0.14)' : 'rgba(220,60,61,0.14)',
+            }}
+          >
+            <span aria-hidden>{pct === 0 ? '→' : pct > 0 ? '↑' : '↓'}</span>
+            {Math.abs(pct)}%
+          </span>
+        ) : null}
+        {prev === null
+          ? 'First period with payments'
+          : prev === 0
+            ? `$0 by this point ${total.prevName}`
+            : `vs this point ${total.prevName}`}
+      </p>
+      <p className="mt-1 text-[11px] text-[var(--cc-faint)] cc-num">
+        {fmtInt(total.count)} {total.count === 1 ? 'payment' : 'payments'}
+        {total.prevFullCents !== null ? ` · ${total.prevName.replace(/^\w/, (c) => c.toUpperCase())} ${fmtMoney(total.prevFullCents)}` : ''}
+      </p>
+      <div className="mt-2">
+        <Sparkline data={total.spark} color="#0aac23" height={28} />
+      </div>
+    </div>
+  )
+}
 
 const shortDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'
@@ -33,7 +78,12 @@ function SubList({ rows, empty, when, onPick }: { rows: SubscriptionRow[]; empty
 }
 
 export default function RevenuePage() {
-  const { view, payments, paymentsError, loading, filters, openPerson } = useCommand()
+  const { view, overview, payments, paymentsError, loading, filters, openPerson } = useCommand()
+  const [grain, setGrain] = useState<Grain>('month')
+  const summary = useMemo(
+    () => (overview && payments ? revenueSummary(overview, payments, filters.includeTeam) : null),
+    [overview, payments, filters.includeTeam]
+  )
 
   if (loading || !view) return <Skeleton className="h-96" />
   if (!payments && !paymentsError) {
@@ -63,7 +113,6 @@ export default function RevenuePage() {
 
   const p = view.payments
   const k = view.kpis
-  const prevLabel = `previous ${filters.days} days`
 
   return (
     <div className="space-y-4">
@@ -74,21 +123,79 @@ export default function RevenuePage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {k.revenue ? <KpiTile label="Money collected" value={fmtMoney(k.revenue.value)} metric={k.revenue} compareLabel={prevLabel} color="#0aac23" /> : null}
-        <KpiTile label="Monthly recurring" value={fmtMoney(k.mrrCents ?? 0)} compareLabel="" footnote={`${fmtInt(k.activeSubs ?? 0)} active subscriptions`} />
-        <KpiTile label="New subscriptions" value={fmtInt(p.newSubs.length)} compareLabel="" footnote={`${fmtInt(p.canceled.length)} canceled in range`} />
-        <KpiTile
-          label="Failed payments"
-          value={fmtInt(p.failed)}
-          compareLabel=""
-          footnote={p.refundedCents ? `${fmtMoney(p.refundedCents)} refunded` : 'No refunds in range'}
-        />
-      </div>
+      {summary ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <div className="cc-card col-span-2 flex flex-col justify-between p-4 lg:col-span-1">
+              <div>
+                <p className="text-xs font-medium text-[var(--cc-muted)]">Lifetime</p>
+                <p className="mt-1.5 text-[26px] font-semibold leading-none cc-num">{fmtMoney(summary.lifetime.cents)}</p>
+                <p className="mt-2 text-xs text-[var(--cc-muted)] cc-num">
+                  {fmtInt(summary.lifetime.count)} {summary.lifetime.count === 1 ? 'payment' : 'payments'}
+                </p>
+              </div>
+              <p className="mt-3 text-[11px] text-[var(--cc-faint)]">
+                {summary.lifetime.firstAt
+                  ? `Since ${new Date(summary.lifetime.firstAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+                  : 'No payments yet'}
+                {summary.lifetime.refundedCents ? ` · ${fmtMoney(summary.lifetime.refundedCents)} refunded` : ''}
+              </p>
+            </div>
+            <PeriodTile total={summary.year} />
+            <PeriodTile total={summary.month} />
+            <PeriodTile total={summary.week} />
+            <PeriodTile total={summary.today} />
+          </div>
 
-      <Card title="Money collected per day" hint="Live charges only, net of refunds. Test-mode and team-account payments are left out.">
-        {p.paidCents === 0 ? <Empty title="No payments in this range" /> : <DayBars days={view.days} dataKey="revenueCents" color="#0aac23" name="Collected" money />}
-      </Card>
+          <Card
+            title={GRAINS.find((g) => g.value === grain)!.title}
+            hint={`${GRAINS.find((g) => g.value === grain)!.hint} · net of refunds, your time zone`}
+            action={<Segmented label="Revenue period" value={grain} onChange={setGrain} options={GRAINS.map(({ value, label }) => ({ value, label }))} />}
+          >
+            {summary.lifetime.count === 0 ? (
+              <Empty title="No live payments yet" body="Once a real card is charged it shows up here." />
+            ) : (
+              <>
+                <RevenueBars points={summary.series[grain]} />
+                <details className="mt-3 group">
+                  <summary className="min-h-[32px] cursor-pointer select-none text-xs text-[var(--cc-muted)] hover:text-[var(--cc-text)]">
+                    Show as a table
+                  </summary>
+                  <div className="mt-2 max-h-80 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-[var(--cc-surface)] text-[11px] uppercase tracking-wide text-[var(--cc-faint)]">
+                        <tr>
+                          <th className="py-2 pr-3 font-medium">Period</th>
+                          <th className="px-3 py-2 text-right font-medium">Payments</th>
+                          <th className="py-2 pl-3 text-right font-medium">Collected</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...summary.series[grain]].reverse().map((p) => (
+                          <tr key={p.key} className="border-t border-[var(--cc-line)]">
+                            <td className="py-1.5 pr-3 text-[var(--cc-muted)]">{p.full}</td>
+                            <td className="px-3 py-1.5 text-right cc-num">{fmtInt(p.count)}</td>
+                            <td className="py-1.5 pl-3 text-right font-medium cc-num">{fmtMoney(p.cents)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </>
+            )}
+          </Card>
+        </>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiTile label="Monthly recurring" value={fmtMoney(k.mrrCents ?? 0)} compareLabel="" footnote={`${fmtInt(k.activeSubs ?? 0)} active subscriptions`} />
+        <KpiTile label={`New subscriptions · ${filters.days}d`} value={fmtInt(p.newSubs.length)} compareLabel="" footnote={`${fmtInt(p.canceled.length)} canceled`} />
+        <KpiTile label={`Failed payments · ${filters.days}d`} value={fmtInt(p.failed)} compareLabel="" footnote={p.refundedCents ? `${fmtMoney(p.refundedCents)} refunded` : 'No refunds'} />
+        {k.revenue ? (
+          <KpiTile label={`Collected · last ${filters.days} days`} value={fmtMoney(k.revenue.value)} metric={k.revenue} compareLabel={`previous ${filters.days} days`} color="#0aac23" />
+        ) : null}
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="New subscribers">

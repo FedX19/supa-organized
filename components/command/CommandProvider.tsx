@@ -136,7 +136,7 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
       setLoading(false)
 
       if (res.ok) {
-        const payRes = await fetch(`/api/command/payments?days=${WINDOW_DAYS}`, { headers, cache: 'no-store' })
+        const payRes = await fetch('/api/command/payments?days=all', { headers, cache: 'no-store' })
         const pay = await payRes.json().catch(() => ({}))
         if (!payRes.ok || !pay.success) {
           setPaymentsError(pay.error || `Could not load payments (HTTP ${payRes.status})`)

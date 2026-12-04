@@ -450,3 +450,187 @@ export function deltaPct(metric: Metric): number | null {
   if (metric.prev === 0) return metric.value === 0 ? 0 : null
   return Math.round(((metric.value - metric.prev) / metric.prev) * 100)
 }
+
+// ── Revenue by period ───────────────────────────────────────────────────
+//
+// Calendar periods in the viewer's own time zone. Weeks start on Monday.
+// "Net" = what was kept: successful charges minus refunds.
+
+export type Grain = 'day' | 'week' | 'month' | 'year'
+
+export interface RevenuePoint {
+  key: string
+  label: string
+  /** Long label for tooltips and the table, e.g. "Week of Mon, Dec 1". */
+  full: string
+  cents: number
+  count: number
+}
+
+export interface PeriodTotal {
+  label: string
+  cents: number
+  count: number
+  /** Same elapsed stretch of the previous period (fair comparison). null = no previous period. */
+  prevToDateCents: number | null
+  /** The whole previous period. */
+  prevFullCents: number | null
+  prevName: string
+  spark: number[]
+}
+
+export interface RevenueSummary {
+  lifetime: { cents: number; count: number; firstAt: string | null; refundedCents: number }
+  today: PeriodTotal
+  week: PeriodTotal
+  month: PeriodTotal
+  year: PeriodTotal
+  series: Record<Grain, RevenuePoint[]>
+}
+
+function startOfWeek(d: Date): Date {
+  const day = startOfDay(d)
+  const offset = (day.getDay() + 6) % 7 // Monday = 0
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - offset)
+}
+
+function startOf(grain: Grain, d: Date): Date {
+  switch (grain) {
+    case 'day':
+      return startOfDay(d)
+    case 'week':
+      return startOfWeek(d)
+    case 'month':
+      return new Date(d.getFullYear(), d.getMonth(), 1)
+    case 'year':
+      return new Date(d.getFullYear(), 0, 1)
+  }
+}
+
+/** Start of the period `n` steps after `start` (negative = before). Calendar-safe across DST. */
+function shift(grain: Grain, start: Date, n: number): Date {
+  switch (grain) {
+    case 'day':
+      return new Date(start.getFullYear(), start.getMonth(), start.getDate() + n)
+    case 'week':
+      return new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * n)
+    case 'month':
+      return new Date(start.getFullYear(), start.getMonth() + n, 1)
+    case 'year':
+      return new Date(start.getFullYear() + n, 0, 1)
+  }
+}
+
+function pointLabels(grain: Grain, start: Date): { label: string; full: string } {
+  switch (grain) {
+    case 'day':
+      return {
+        label: start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        full: start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+      }
+    case 'week':
+      return {
+        label: start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        full: `Week of ${start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}`,
+      }
+    case 'month':
+      return {
+        label: start.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }),
+        full: start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+      }
+    case 'year':
+      return { label: String(start.getFullYear()), full: String(start.getFullYear()) }
+  }
+}
+
+/** How many buckets each chart shows, at most. Older periods stay in the lifetime total. */
+const SERIES_LENGTH: Record<Grain, number> = { day: 30, week: 26, month: 24, year: 50 }
+
+export function revenueSummary(
+  overview: OverviewPayload,
+  payments: PaymentsPayload,
+  includeTeam: boolean,
+  now: Date = new Date()
+): RevenueSummary {
+  const internal = new Set(overview.people.filter((p) => p.internal).map((p) => p.id))
+  const kept: { ms: number; cents: number }[] = []
+  let refundedCents = 0
+  for (const pay of payments.payments) {
+    if (pay.status === 'failed') continue
+    if (!includeTeam && pay.profileId && internal.has(pay.profileId)) continue
+    const ms = Date.parse(pay.t)
+    if (Number.isNaN(ms) || ms > now.getTime()) continue
+    refundedCents += pay.refundedCents
+    const net = pay.amountCents - pay.refundedCents
+    if (net <= 0) continue
+    kept.push({ ms, cents: net })
+  }
+  kept.sort((a, b) => a.ms - b.ms)
+  const firstMs = kept.length ? kept[0].ms : null
+
+  const sumBetween = (fromMs: number, toMs: number) => {
+    let cents = 0
+    let count = 0
+    for (const k of kept) {
+      if (k.ms >= fromMs && k.ms < toMs) {
+        cents += k.cents
+        count++
+      }
+    }
+    return { cents, count }
+  }
+
+  const series = {} as Record<Grain, RevenuePoint[]>
+  for (const grain of ['day', 'week', 'month', 'year'] as Grain[]) {
+    const current = startOf(grain, now)
+    let first = shift(grain, current, -(SERIES_LENGTH[grain] - 1))
+    // Months and years start at the first payment instead of a run of empty bars.
+    if ((grain === 'month' || grain === 'year') && firstMs !== null) {
+      const firstPeriod = startOf(grain, new Date(firstMs))
+      if (firstPeriod > first) first = firstPeriod
+    }
+    const points: RevenuePoint[] = []
+    for (let start = first; start <= current; start = shift(grain, start, 1)) {
+      const end = shift(grain, start, 1)
+      const { cents, count } = sumBetween(start.getTime(), end.getTime())
+      points.push({ key: `${grain}-${dayKey(start)}`, ...pointLabels(grain, start), cents, count })
+    }
+    series[grain] = points
+  }
+
+  const period = (grain: Grain, label: string, prevName: string): PeriodTotal => {
+    const start = startOf(grain, now)
+    const prevStart = shift(grain, start, -1)
+    const elapsed = now.getTime() - start.getTime()
+    const cur = sumBetween(start.getTime(), now.getTime() + 1)
+    // Same elapsed stretch, never running past the end of the previous period.
+    const prevToDateEnd = Math.min(prevStart.getTime() + elapsed + 1, start.getTime())
+    const hasPrev = firstMs !== null && firstMs < start.getTime()
+    return {
+      label,
+      cents: cur.cents,
+      count: cur.count,
+      prevToDateCents: hasPrev ? sumBetween(prevStart.getTime(), prevToDateEnd).cents : null,
+      prevFullCents: hasPrev ? sumBetween(prevStart.getTime(), start.getTime()).cents : null,
+      prevName,
+      spark: series[grain === 'year' ? 'month' : grain === 'month' ? 'day' : 'day']
+        .slice(grain === 'year' ? -12 : grain === 'month' ? -30 : grain === 'week' ? -7 : -14)
+        .map((p) => p.cents),
+    }
+  }
+
+  const life = sumBetween(Number.NEGATIVE_INFINITY, now.getTime() + 1)
+  return {
+    lifetime: {
+      cents: life.cents,
+      count: life.count,
+      firstAt: firstMs === null ? null : new Date(firstMs).toISOString(),
+      refundedCents,
+    },
+    today: period('day', 'Today', 'yesterday'),
+    week: period('week', 'This week', 'last week'),
+    month: period('month', 'This month', 'last month'),
+    year: period('year', 'This year', 'last year'),
+    series,
+  }
+}

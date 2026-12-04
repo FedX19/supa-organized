@@ -137,7 +137,8 @@ export interface SubscriptionRow {
 export interface PaymentsPayload {
   success: true
   generatedAt: string
-  windowDays: number
+  /** null = lifetime: every charge on the account. */
+  windowDays: number | null
   configured: { direct: boolean; platform: boolean }
   payments: Payment[]
   subscriptions: SubscriptionRow[]

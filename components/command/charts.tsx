@@ -1,7 +1,7 @@
 'use client'
 
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { DayPoint, fmtInt, fmtMoney, FunnelStep, ToolStat } from '@/lib/command/aggregate'
+import { DayPoint, fmtInt, fmtMoney, FunnelStep, RevenuePoint, ToolStat } from '@/lib/command/aggregate'
 import { TOOLS, TOOL_BY_KEY, ToolKey } from '@/lib/command/types'
 import { Empty } from './ui'
 
@@ -305,5 +305,44 @@ export function FunnelBars({ steps }: { steps: FunnelStep[] }) {
         )
       })}
     </ol>
+  )
+}
+
+/** Revenue per period. One series, so the card title names it and there is no legend. */
+export function RevenueBars({ points, color = '#0aac23' }: { points: RevenuePoint[]; color?: string }) {
+  const data = points.map((p) => ({ label: p.label, full: p.full, v: p.cents, count: p.count }))
+  return (
+    <div className="h-64 w-full sm:h-72">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} minTickGap={20} />
+          <YAxis
+            width={54}
+            tick={AXIS}
+            axisLine={false}
+            tickLine={false}
+            tickFormatter={(v: number) => (v >= 100000 ? `$${Math.round(v / 100000)}k` : `$${Math.round(v / 100)}`)}
+          />
+          <Tooltip
+            cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null
+              const row = payload[0].payload as { full: string; v: number; count: number }
+              return (
+                <TipBox
+                  title={row.full}
+                  rows={[
+                    { name: 'Collected', value: fmtMoney(row.v), color },
+                    { name: 'Payments', value: fmtInt(row.count) },
+                  ]}
+                />
+              )
+            }}
+          />
+          <Bar dataKey="v" fill={color} radius={[4, 4, 0, 0]} maxBarSize={42} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
   )
 }

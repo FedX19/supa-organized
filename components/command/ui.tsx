@@ -21,8 +21,8 @@ export function Card({
   return (
     <section className={`cc-card ${pad ? 'p-4 sm:p-5' : ''} ${className}`}>
       {title ? (
-        <header className={`flex items-start justify-between gap-3 ${pad ? 'mb-4' : 'px-4 pt-4 sm:px-5 sm:pt-5 mb-3'}`}>
-          <div className="min-w-0">
+        <header className={`flex flex-wrap items-start justify-between gap-3 ${pad ? 'mb-4' : 'px-4 pt-4 sm:px-5 sm:pt-5 mb-3'}`}>
+          <div className="min-w-[12rem] flex-1">
             <h2 className="text-[15px] font-semibold text-[var(--cc-text)]">{title}</h2>
             {hint ? <p className="mt-0.5 text-xs text-[var(--cc-muted)]">{hint}</p> : null}
           </div>

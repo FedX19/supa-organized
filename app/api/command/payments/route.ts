@@ -5,10 +5,14 @@ import { collectPayments } from '@/lib/command/payments'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-/** Live Stripe read: charges in the window plus every subscription. */
+/**
+ * Live Stripe read: charges plus every subscription. `days=all` (the default)
+ * reads every charge so lifetime and year-to-date totals are complete.
+ */
 export async function GET(request: NextRequest) {
   try {
-    const days = Math.min(Math.max(Number(request.nextUrl.searchParams.get('days') ?? 180), 14), 365)
+    const raw = request.nextUrl.searchParams.get('days') ?? 'all'
+    const days = raw === 'all' ? null : Math.min(Math.max(Number(raw) || 180, 14), 3650)
     const client = await getCustomerClient(request)
     const payload = await collectPayments(client, { windowDays: days })
     return NextResponse.json(payload)

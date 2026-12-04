@@ -14,7 +14,8 @@ import type { Payment, PaymentsPayload, SubscriptionRow } from './types'
  */
 
 const API_VERSION = '2025-12-15.clover' as const
-const MAX_CHARGES = 2000
+/** Lifetime reads every charge; this is a safety stop, reported if hit. */
+const MAX_CHARGES = 10000
 const MAX_CONNECTED = 50
 
 function monthlyCents(sub: Stripe.Subscription): number {
@@ -53,12 +54,13 @@ async function readAccount(
   stripe: Stripe,
   account: string,
   stripeAccount: string | null,
-  sinceSeconds: number,
+  sinceSeconds: number | null,
   lookup: Lookup
 ): Promise<{ payments: Payment[]; subscriptions: SubscriptionRow[]; error?: string }> {
   const opts: Stripe.RequestOptions | undefined = stripeAccount ? { stripeAccount } : undefined
   const payments: Payment[] = []
   const subscriptions: SubscriptionRow[] = []
+  let truncated = false
 
   const profileFor = (customerId: string | null, email: string | null) =>
     (customerId && lookup.byCustomer.get(customerId)) ||
@@ -67,10 +69,13 @@ async function readAccount(
 
   try {
     for await (const charge of stripe.charges.list(
-      { created: { gte: sinceSeconds }, limit: 100 },
+      sinceSeconds === null ? { limit: 100 } : { created: { gte: sinceSeconds }, limit: 100 },
       opts
     )) {
-      if (payments.length >= MAX_CHARGES) break
+      if (payments.length >= MAX_CHARGES) {
+        truncated = true
+        break
+      }
       if (charge.status === 'pending') continue
       // Live money only. A test-mode charge is never revenue.
       if (!charge.livemode) continue
@@ -125,15 +130,21 @@ async function readAccount(
       error: err instanceof Error ? err.message : 'Unknown Stripe error',
     }
   }
-  return { payments, subscriptions }
+  return {
+    payments,
+    subscriptions,
+    ...(truncated ? { error: `stopped after ${MAX_CHARGES.toLocaleString('en-US')} charges, so older payments are missing from lifetime totals` } : {}),
+  }
 }
 
 export async function collectPayments(
   client: SupabaseClient,
-  options: { windowDays: number; now?: Date }
+  /** windowDays null = every charge ever (lifetime revenue). */
+  options: { windowDays: number | null; now?: Date }
 ): Promise<PaymentsPayload> {
   const now = options.now ?? new Date()
-  const sinceSeconds = Math.floor((now.getTime() - options.windowDays * 864e5) / 1000)
+  const sinceSeconds =
+    options.windowDays === null ? null : Math.floor((now.getTime() - options.windowDays * 864e5) / 1000)
   const warnings: string[] = []
   // A test-mode key (sk_test_ / rk_test_) can only ever return test data, so it
   // is treated as "not connected" rather than read and filtered to nothing.
