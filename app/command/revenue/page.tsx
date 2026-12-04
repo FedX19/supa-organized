@@ -49,8 +49,13 @@ export default function RevenuePage() {
     return (
       <Card>
         <Empty
-          title="Stripe is not connected here"
-          body={paymentsError ?? 'Add STRIPE_SECRET_KEY to this project in Vercel and payments will appear. Until then this page shows nothing rather than a misleading $0.'}
+          title="No live Stripe account connected"
+          body={
+            paymentsError ??
+            (payments?.warnings.length
+              ? payments.warnings.join(' ')
+              : 'Add the live STRIPE_SECRET_KEY to this project in Vercel and payments will appear. Until then this page shows nothing rather than a misleading $0.')
+          }
         />
       </Card>
     )
@@ -81,7 +86,7 @@ export default function RevenuePage() {
         />
       </div>
 
-      <Card title="Money collected per day" hint="Successful charges, net of refunds">
+      <Card title="Money collected per day" hint="Live charges only, net of refunds. Test-mode and team-account payments are left out.">
         {p.paidCents === 0 ? <Empty title="No payments in this range" /> : <DayBars days={view.days} dataKey="revenueCents" color="#0aac23" name="Collected" money />}
       </Card>
 

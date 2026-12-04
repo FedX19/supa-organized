@@ -292,7 +292,13 @@ export function buildView(
   let prevPaidCents = 0
   let failed = 0
   let refundedCents = 0
+  // A real card run by a team or test account is still a test, not a sale.
+  const fromTeam = (profileId: string | null) => {
+    if (includeTeam || !profileId) return false
+    return Boolean(byId.get(profileId)?.internal)
+  }
   for (const pay of payments?.payments ?? []) {
+    if (fromTeam(pay.profileId)) continue
     const ms = Date.parse(pay.t)
     const net = pay.status === 'failed' ? 0 : pay.amountCents - pay.refundedCents
     if (ms >= startMs && ms <= endMs) {
@@ -307,7 +313,7 @@ export function buildView(
       }
     } else if (ms >= prevMs && ms < startMs) prevPaidCents += net
   }
-  const subs = payments?.subscriptions ?? []
+  const subs = (payments?.subscriptions ?? []).filter((x) => !fromTeam(x.profileId))
   const isLive = (s: SubscriptionRow) => s.status === 'active' || s.status === 'trialing'
   const activeSubs = subs.filter(isLive)
   const inWindow = (isoStr: string | null) => {

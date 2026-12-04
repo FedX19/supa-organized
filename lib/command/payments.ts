@@ -72,6 +72,8 @@ async function readAccount(
     )) {
       if (payments.length >= MAX_CHARGES) break
       if (charge.status === 'pending') continue
+      // Live money only. A test-mode charge is never revenue.
+      if (!charge.livemode) continue
       const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id ?? null
       const email = charge.billing_details?.email ?? charge.receipt_email ?? null
       const fullyRefunded = charge.refunded || (charge.amount_refunded ?? 0) >= charge.amount
@@ -94,6 +96,7 @@ async function readAccount(
       { status: 'all', limit: 100, expand: ['data.customer'] },
       opts
     )) {
+      if (!sub.livemode) continue
       const customer = sub.customer
       const live = typeof customer === 'object' && customer && !('deleted' in customer && customer.deleted)
       const email = live ? (customer as Stripe.Customer).email ?? null : null
@@ -131,9 +134,20 @@ export async function collectPayments(
 ): Promise<PaymentsPayload> {
   const now = options.now ?? new Date()
   const sinceSeconds = Math.floor((now.getTime() - options.windowDays * 864e5) / 1000)
-  const directKey = process.env.STRIPE_SECRET_KEY
-  const platformKey = process.env.STRIPE_PLATFORM_SECRET_KEY
   const warnings: string[] = []
+  // A test-mode key (sk_test_ / rk_test_) can only ever return test data, so it
+  // is treated as "not connected" rather than read and filtered to nothing.
+  const liveKey = (name: string): string | undefined => {
+    const key = process.env[name]?.trim()
+    if (!key) return undefined
+    if (/^(sk|rk)_test_/.test(key)) {
+      warnings.push(`${name} is a Stripe test-mode key. Test payments are not counted — swap in the live key to see real payments.`)
+      return undefined
+    }
+    return key
+  }
+  const directKey = liveKey('STRIPE_SECRET_KEY')
+  const platformKey = liveKey('STRIPE_PLATFORM_SECRET_KEY')
 
   // Who is who: Stripe customer id → profile, then email as a fallback.
   const [memberships, clients, profiles, workspaces] = await Promise.all([
@@ -183,7 +197,9 @@ export async function collectPayments(
     subscriptions.push(...res.subscriptions)
     if (res.error) warnings.push(`Stripe (direct): ${res.error}`)
   } else {
-    warnings.push('STRIPE_SECRET_KEY is not set, so direct MDC payments are not shown.')
+    if (!process.env.STRIPE_SECRET_KEY?.trim()) {
+      warnings.push('STRIPE_SECRET_KEY is not set, so direct MDC payments are not shown.')
+    }
   }
 
   if (platformKey) {

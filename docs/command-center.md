@@ -23,7 +23,7 @@ Only profile id, timestamp and a generic action are selected. Message bodies,
 video titles and player names are never read.
 
 - `GET /api/command/overview` — people, sign-ins, activity (180 days)
-- `GET /api/command/payments` — live Stripe read (`STRIPE_SECRET_KEY`, plus
+- `GET /api/command/payments` — live-mode Stripe only (test-mode charges, test keys and team-account payments are never counted) (`STRIPE_SECRET_KEY`, plus
   `STRIPE_PLATFORM_SECRET_KEY` for coach Connect accounts when set)
 
 The browser does the aggregation (`lib/command/aggregate.ts`), so changing the
