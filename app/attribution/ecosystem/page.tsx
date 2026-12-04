@@ -34,7 +34,7 @@ export default function EcosystemPage() {
   ] : []
   return <AttributionShell activeNav="ecosystem">
     <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-      <div><h1 className="text-3xl font-semibold text-white">MDC Ecosystem</h1>
+      <div><h2 className="text-base font-semibold text-white">MDC Ecosystem</h2>
         <p className="text-slate-400 text-sm mt-1">Four connected products. Real saved gameplay and recorded traffic in one place.</p></div>
       <div className="flex gap-2">
         {[7,30].map(n => <button key={n} onClick={() => setDays(n as 7 | 30)} className={`rounded-lg px-3 py-2 text-sm border ${days === n ? 'bg-teal-400 text-slate-950 border-teal-400' : 'border-slate-700 text-slate-300'}`}>{n} days</button>)}

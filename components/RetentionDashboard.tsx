@@ -649,7 +649,7 @@ function RetentionCurveChart({ data }: { data: RetentionCurvePoint[] }) {
           {/* Line */}
           <polyline
             fill="none"
-            stroke="#f97316"
+            stroke="#e76624"
             strokeWidth="2"
             points={data.map((point, i) => {
               const x = (i / Math.max(data.length - 1, 1)) * 100
@@ -668,7 +668,7 @@ function RetentionCurveChart({ data }: { data: RetentionCurvePoint[] }) {
                 cx={`${x}%`}
                 cy={`${y}%`}
                 r="4"
-                fill="#f97316"
+                fill="#e76624"
                 className="hover:r-6 cursor-pointer"
               >
                 <title>Month {point.monthsSinceSignup}: {point.retentionPercent}% ({point.customersRemaining}/{point.customersTotal})</title>

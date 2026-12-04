@@ -15,7 +15,7 @@ export default function AttributionSourcesPage() {
 
   return (
     <AttributionShell activeNav="sources">
-      <h1 className="text-2xl font-semibold text-white mb-1">Where visits come from</h1>
+      <h2 className="text-base font-semibold text-white mb-1">Where visits come from</h2>
       <p className="text-sm text-slate-400 mb-4 max-w-2xl">
         First-touch channel + campaign. Cold email shows as Email · your campaign slug. Untagged
         links land in Direct.

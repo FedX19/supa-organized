@@ -1205,13 +1205,13 @@ function RevenueBreakdown({ metrics, stripeMetrics }: { metrics: RealRevenueMetr
           <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
             <circle
               cx="18" cy="18" r="15.9155"
-              fill="none" stroke="#3b82f6" strokeWidth="3"
+              fill="none" stroke="#338ced" strokeWidth="3"
               strokeDasharray={`${individualPercent} ${100 - individualPercent}`}
               strokeDashoffset="0"
             />
             <circle
               cx="18" cy="18" r="15.9155"
-              fill="none" stroke="#f59e0b" strokeWidth="3"
+              fill="none" stroke="#d28e05" strokeWidth="3"
               strokeDasharray={`${leaguePercent} ${100 - leaguePercent}`}
               strokeDashoffset={-individualPercent}
             />

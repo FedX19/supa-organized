@@ -38,12 +38,12 @@ export function BotToggle() {
       aria-pressed={show}
       className={`w-full rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
         show
-          ? 'border-amber-400/40 bg-amber-400/10 text-amber-100'
-          : 'border-slate-700 bg-slate-900/50 text-slate-300 hover:text-white'
+          ? 'border-[#fbb315]/40 bg-[#fbb315]/10 text-[#efefef]'
+          : 'border-[#262626] bg-[#161616] text-[#9c9c9c] hover:text-[#efefef]'
       }`}
     >
       {show ? 'Including bots' : 'Humans only'}
-      <span className="mt-0.5 block font-normal text-[11px] text-slate-500">
+      <span className="mt-0.5 block font-normal text-[11px] text-[#6b6b6b]">
         {show ? 'Scanners, agents, and no-JS hits are in the totals.' : 'Bots stay in the feed when you turn this on.'}
       </span>
     </button>

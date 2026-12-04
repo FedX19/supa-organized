@@ -42,7 +42,7 @@ export default function AttributionLivePage() {
     <AttributionShell activeNav="live">
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-white">Live feed</h1>
+          <h2 className="text-base font-semibold text-white">Live feed</h2>
           <p className="text-sm text-slate-400">
             Real-time non-PII hits from both properties · auto-refresh every 3s
           </p>

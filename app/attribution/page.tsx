@@ -27,14 +27,9 @@ export default function AttributionCommandCenter() {
     <AttributionShell activeNav="command">
       <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-            <span className="bg-gradient-to-r from-teal-300 via-indigo-300 to-amber-300 bg-clip-text text-transparent">
-              Command center
-            </span>
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Hyros-style dual-property attribution for Modern Day Coach — MDC website + UniteHQ,
-            stitched by first-touch source.
+          <p className="max-w-2xl text-sm text-slate-400">
+            Where visitors come from across the MDC website and UniteHQ, stitched by first-touch
+            source.
           </p>
         </div>
       </div>
@@ -306,7 +301,7 @@ function Panel({
   action?: React.ReactNode
 }) {
   return (
-    <div className={`rounded-2xl border border-card-border bg-card shadow-lg ${className}`}>
+    <div className={`rounded-[14px] border border-card-border bg-card ${className}`}>
       <div className="flex items-start justify-between gap-3 p-5 pb-0">
         <div>
           <h3 className="text-base font-semibold text-white">{title}</h3>

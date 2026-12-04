@@ -32,10 +32,10 @@ export function VisitsByDayChart({
     <div className="h-64 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-          <CartesianGrid stroke="#2a2a2a" strokeDasharray="3 6" vertical={false} />
+          <CartesianGrid stroke="#242424" strokeDasharray="3 6" vertical={false} />
           <XAxis
             dataKey="name"
-            tick={{ fill: '#64748b', fontSize: 11 }}
+            tick={{ fill: '#8a8a8a', fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             interval={0}
@@ -43,17 +43,17 @@ export function VisitsByDayChart({
             textAnchor={rows.length > 7 ? 'end' : 'middle'}
             height={rows.length > 7 ? 52 : 28}
           />
-          <YAxis allowDecimals={false} width={32} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+          <YAxis allowDecimals={false} width={32} tick={{ fill: '#8a8a8a', fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(245,158,11,0.08)' }} />
           {mode === 'both' ? (
-            <Legend wrapperStyle={{ fontSize: 12, color: '#94a3b8' }} iconType="circle" />
+            <Legend wrapperStyle={{ fontSize: 12, color: '#9c9c9c' }} iconType="circle" />
           ) : null}
           {(mode === 'both' || mode === 'website') && (
             <Bar
               dataKey="website"
               name="MDC"
               stackId={mode === 'both' ? 'day' : undefined}
-              fill="#2dd4bf"
+              fill="#00a888"
               radius={mode === 'both' ? [0, 0, 0, 0] : [6, 6, 0, 0]}
               maxBarSize={48}
             />
@@ -63,7 +63,7 @@ export function VisitsByDayChart({
               dataKey="unite"
               name="UniteHQ"
               stackId={mode === 'both' ? 'day' : undefined}
-              fill="#818cf8"
+              fill="#338ced"
               radius={[6, 6, 0, 0]}
               maxBarSize={48}
             />

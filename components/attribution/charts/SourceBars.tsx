@@ -27,14 +27,14 @@ export function SourceBarsChart({ data }: { data: SourceRow[] }) {
     <div className="h-64 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 4 }}>
-          <CartesianGrid stroke="#2a2a2a" strokeDasharray="3 6" horizontal={false} />
-          <XAxis type="number" allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-          <YAxis type="category" dataKey="name" width={100} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+          <CartesianGrid stroke="#242424" strokeDasharray="3 6" horizontal={false} />
+          <XAxis type="number" allowDecimals={false} tick={{ fill: '#8a8a8a', fontSize: 11 }} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="name" width={100} tick={{ fill: '#9c9c9c', fontSize: 11 }} axisLine={false} tickLine={false} />
           <Tooltip content={<ChartTooltip />} />
-          <Bar dataKey="website" name="MDC" stackId="a" fill="#2dd4bf" />
+          <Bar dataKey="website" name="MDC" stackId="a" fill="#00a888" />
           <Bar dataKey="unite" name="UniteHQ" stackId="a" radius={[0, 4, 4, 0]}>
             {rows.map((r, i) => (
-              <Cell key={i} fill={r.isX ? '#fbbf24' : '#818cf8'} />
+              <Cell key={i} fill={r.isX ? '#d28e05' : '#338ced'} />
             ))}
           </Bar>
         </BarChart>

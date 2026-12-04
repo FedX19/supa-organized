@@ -22,7 +22,7 @@ export default function AttributionWebsitePage() {
 
   return (
     <AttributionShell activeNav="website">
-      <h1 className="text-2xl font-semibold text-white mb-1">MDC · modern-day-coach.com</h1>
+      <h2 className="text-base font-semibold text-white mb-1">MDC · modern-day-coach.com</h2>
       <p className="text-sm text-slate-400 mb-4">
         Pages, sources, visit day, time, and location for marketing traffic.
       </p>

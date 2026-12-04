@@ -28,7 +28,7 @@ import {
   RealRevenueData,
   RefreshActivityResult,
 } from '@/lib/supabase'
-import { Sidebar, MobileMenuButton } from '@/components/Sidebar'
+import { AppFrame } from '@/components/Sidebar'
 import { StatCard } from '@/components/StatCard'
 import { OrgCard, OrgCardSkeleton } from '@/components/OrgCard'
 import { OrgDetailView, OrgDetailSkeleton } from '@/components/OrgDetail'
@@ -643,7 +643,7 @@ function DashboardContent() {
         success: true,
       })
       // Navigate to dashboard after connecting
-      router.push('/dashboard')
+      router.push('/command')
     } catch (error) {
       console.error('Connect error:', error)
       const errorMsg = error instanceof Error ? error.message : 'Failed to connect'
@@ -906,55 +906,18 @@ function DashboardContent() {
 
   if (!user) return null
 
-  // Get page title based on view
-  const getPageTitle = () => {
-    if (sidebarView === 'pulse') return 'Usage'
-    if (sidebarView === 'analytics') return 'Analytics'
-    if (sidebarView === 'connections') return 'Setup'
-    if (sidebarView === 'revenue') return 'Revenue'
-    if (sidebarView === 'dashboard') return 'Support tools'
-
-    // Dashboard view titles
-    if (activeTab === 'organizations') {
-      return orgView === 'detail' ? 'Organization Details' : 'Organizations'
-    }
-    if (activeTab === 'users') {
-      if (userView === 'diagnostic') return 'Permission Diagnostic'
-      if (userView === 'profile') return 'User Profile'
-      return 'User Search'
-    }
-    return tabs.find(t => t.id === activeTab)?.label || ''
-  }
-
-  // Get header display name
-  const headerName = connection?.connection_name?.toUpperCase() || 'SUPAORGANIZED'
-
   return (
-    <div className="min-h-screen bg-background flex">
-      <Sidebar
-        product="ops"
-        userEmail={user.email}
-        onLogout={handleLogout}
-        activeView={sidebarView}
-        connectionName={connection?.connection_name}
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-      />
-
-      <div className="flex-1 p-4 md:p-6 lg:p-8 lg:ml-0 w-full">
-        {/* Header */}
-        <div className="mb-6 flex items-start gap-4">
-          {/* Mobile menu button */}
-          <MobileMenuButton onClick={() => setMobileMenuOpen(true)} />
-
-          <div className="flex-1 min-w-0">
-            <p className="text-primary font-semibold text-sm uppercase tracking-wider mb-1">
-              {headerName}
-            </p>
-            <h1 className="text-2xl md:text-3xl font-bold text-white truncate">{getPageTitle()}</h1>
-          </div>
-        </div>
-
+    <AppFrame
+      product="ops"
+      activeView={sidebarView}
+      userEmail={user.email}
+      onLogout={handleLogout}
+      connectionName={connection?.connection_name}
+      isOpen={mobileMenuOpen}
+      onOpen={() => setMobileMenuOpen(true)}
+      onClose={() => setMobileMenuOpen(false)}
+    >
+      <div>
         {/* Pulse View — the "what is happening right now" answer */}
         {sidebarView === 'pulse' &&
           (connection ? (
@@ -1316,7 +1279,7 @@ function DashboardContent() {
           )
         )}
       </div>
-    </div>
+    </AppFrame>
   )
 }
 

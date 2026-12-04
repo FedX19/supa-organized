@@ -34,16 +34,16 @@ type TabType = 'adoption' | 'usage' | 'errors'
 type RangeType = '7d' | '30d'
 
 const ROLE_COLORS: Record<string, string> = {
-  platform_admin: '#ef4444', // red
-  admin: '#8b5cf6',          // purple
-  coach: '#f59e0b',          // amber
-  parent: '#3b82f6',         // blue
-  unknown: '#64748b',        // slate
+  platform_admin: '#eb6263', // red
+  admin: '#9887ef',          // purple
+  coach: '#d28e05',          // amber
+  parent: '#338ced',         // blue
+  unknown: '#8a8a8a',        // slate
 }
 
 const FEATURE_COLORS = [
-  '#f59e0b', '#22c55e', '#3b82f6', '#8b5cf6', '#ef4444',
-  '#14b8a6', '#f97316', '#06b6d4', '#ec4899', '#84cc16',
+  '#338ced', '#e76624', '#00a888', '#d28e05',
+  '#e24d8b', '#0aac23', '#9887ef', '#eb6263',
 ]
 
 function formatDate(dateString: string): string {
@@ -204,24 +204,24 @@ function AdoptionTab({
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={sparkline}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#242424" />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatDate}
-                tick={{ fontSize: 11, fill: '#9ca3af' }}
-                stroke="#4b5563"
+                tick={{ fontSize: 11, fill: '#8a8a8a' }}
+                stroke="#3a3a3a"
               />
-              <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} stroke="#4b5563" />
+              <YAxis tick={{ fontSize: 11, fill: '#8a8a8a' }} stroke="#3a3a3a" />
               <Tooltip
-                contentStyle={{ backgroundColor: '#1f2937', border: '1px solid #374151', borderRadius: '8px' }}
+                contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #242424', borderRadius: '8px' }}
                 labelStyle={{ color: '#fff' }}
                 itemStyle={{ color: '#fff' }}
               />
-              <Area type="monotone" dataKey="logins" name="Logins" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.1} strokeDasharray="5 5" />
-              <Area type="monotone" dataKey="active_users" name="Active Users" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.3} />
-              <Area type="monotone" dataKey="evaluations" name="Evaluations" stroke="#22c55e" fill="#22c55e" fillOpacity={0.3} />
-              <Area type="monotone" dataKey="plans_generated" name="Plans Generated" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.3} />
-              <Area type="monotone" dataKey="plans_opened" name="Plans Opened" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="logins" name="Logins" stroke="#338ced" fill="#338ced" fillOpacity={0.1} strokeDasharray="5 5" />
+              <Area type="monotone" dataKey="active_users" name="Active Users" stroke="#d28e05" fill="#d28e05" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="evaluations" name="Evaluations" stroke="#0aac23" fill="#0aac23" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="plans_generated" name="Plans Generated" stroke="#9887ef" fill="#9887ef" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="plans_opened" name="Plans Opened" stroke="#9887ef" fill="#9887ef" fillOpacity={0.3} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -540,21 +540,21 @@ function UsageTab({
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={dailyActivity}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#242424" />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatDate}
-                tick={{ fontSize: 11, fill: '#9ca3af' }}
-                stroke="#4b5563"
+                tick={{ fontSize: 11, fill: '#8a8a8a' }}
+                stroke="#3a3a3a"
               />
-              <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} stroke="#4b5563" />
+              <YAxis tick={{ fontSize: 11, fill: '#8a8a8a' }} stroke="#3a3a3a" />
               <Tooltip
-                contentStyle={{ backgroundColor: '#1f2937', border: '1px solid #374151', borderRadius: '8px' }}
+                contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #242424', borderRadius: '8px' }}
                 labelStyle={{ color: '#fff' }}
                 itemStyle={{ color: '#fff' }}
               />
-              <Area type="monotone" dataKey="logins" name="Logins" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.1} strokeDasharray="5 5" />
-              <Area type="monotone" dataKey="activeUsers" name="Active Users" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="logins" name="Logins" stroke="#338ced" fill="#338ced" fillOpacity={0.1} strokeDasharray="5 5" />
+              <Area type="monotone" dataKey="activeUsers" name="Active Users" stroke="#d28e05" fill="#d28e05" fillOpacity={0.3} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -620,7 +620,7 @@ function UsageTab({
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#1f2937', border: '1px solid #374151', borderRadius: '8px' }}
+                  contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #242424', borderRadius: '8px' }}
                   labelStyle={{ color: '#fff' }}
                   itemStyle={{ color: '#fff' }}
                 />
@@ -632,7 +632,7 @@ function UsageTab({
               <div key={item.name} className="flex items-center gap-2">
                 <div
                   className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: ROLE_COLORS[item.name] || '#6b7280' }}
+                  style={{ backgroundColor: ROLE_COLORS[item.name] || '#7a7a7a' }}
                 />
                 <span className="text-sm text-gray-400">{item.name}: {item.count}</span>
               </div>
@@ -677,21 +677,21 @@ function UsageTab({
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={hourlyDistribution}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#242424" />
                 <XAxis
                   dataKey="hour"
                   tickFormatter={(h) => `${h}:00`}
-                  tick={{ fontSize: 11, fill: '#9ca3af' }}
-                  stroke="#4b5563"
+                  tick={{ fontSize: 11, fill: '#8a8a8a' }}
+                  stroke="#3a3a3a"
                 />
-                <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} stroke="#4b5563" />
+                <YAxis tick={{ fontSize: 11, fill: '#8a8a8a' }} stroke="#3a3a3a" />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#1f2937', border: '1px solid #374151', borderRadius: '8px' }}
+                  contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #242424', borderRadius: '8px' }}
                   labelStyle={{ color: '#fff' }}
                   itemStyle={{ color: '#fff' }}
                   labelFormatter={(h) => `${h}:00`}
                 />
-                <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" fill="#338ced" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -784,20 +784,20 @@ function ErrorsTab({
         <div className="h-48">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={dailyErrorCounts}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#242424" />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatDate}
-                tick={{ fontSize: 11, fill: '#9ca3af' }}
-                stroke="#4b5563"
+                tick={{ fontSize: 11, fill: '#8a8a8a' }}
+                stroke="#3a3a3a"
               />
-              <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} stroke="#4b5563" />
+              <YAxis tick={{ fontSize: 11, fill: '#8a8a8a' }} stroke="#3a3a3a" />
               <Tooltip
-                contentStyle={{ backgroundColor: '#1f2937', border: '1px solid #374151', borderRadius: '8px' }}
+                contentStyle={{ backgroundColor: '#1e1e1e', border: '1px solid #242424', borderRadius: '8px' }}
                 labelStyle={{ color: '#fff' }}
                 itemStyle={{ color: '#fff' }}
               />
-              <Area type="monotone" dataKey="count" name="Errors" stroke="#ef4444" fill="#ef4444" fillOpacity={0.3} />
+              <Area type="monotone" dataKey="count" name="Errors" stroke="#eb6263" fill="#eb6263" fillOpacity={0.3} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

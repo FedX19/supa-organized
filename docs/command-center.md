@@ -1,6 +1,6 @@
 # Command Center
 
-`/command` is the home screen after login: who is signing in, what they are
+`/command` is where the app opens (`/` redirects there, and login lands there): who is signing in, what they are
 doing, which tools get used, new signups and payments, for UniteHQ and every
 Modern Day Coach app that signs in through it.
 
@@ -40,3 +40,12 @@ range or the team filter never refetches.
   default; the header toggle shows them.
 - Adding a tool: add a source to `SOURCES` in `collect.ts` and point it at one
   of the eight tools in `lib/command/types.ts`. Do not add a ninth colour.
+
+## One frame for every page
+
+`components/Sidebar.tsx` exports the single sidebar and `AppFrame` (sidebar +
+sticky title bar + content column). Command Center, Marketing (`/attribution/*`)
+and Admin (`/dashboard?view=*`) all render inside it. Colours come from one
+token set in `tailwind.config.js`: `gray` and `slate` share a neutral ramp,
+`primary` is the Command Center blue, and chart series use the palette in
+`lib/command/types.ts` (UniteHQ = blue, MDC website = aqua on every page).

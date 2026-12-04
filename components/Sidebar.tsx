@@ -1,11 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { FullLogo } from '@/components/Logo'
 import { BotToggle } from '@/components/attribution/BotToggle'
 
-export type ProductId = 'ops' | 'attribution'
+/**
+ * The one sidebar for the whole app. Every page — Command Center, marketing
+ * (MDC Track) and admin — renders this same nav, so moving between them never
+ * changes the frame around the content.
+ */
+
+export type ProductId = 'command' | 'ops' | 'attribution'
 
 interface SidebarProps {
   userEmail: string
@@ -14,130 +20,84 @@ interface SidebarProps {
   connectionName?: string
   isOpen?: boolean
   onClose?: () => void
-  /** Default ops — UniteHQ usage product */
   product?: ProductId
 }
 
-/** Primary nav: product usage only */
-const opsPrimaryNav = [
-  {
-    name: 'Usage',
-    view: 'pulse',
-    href: '/dashboard?view=pulse',
-    iconPath: 'M13 10V3L4 14h7v7l9-11h-7z',
-  },
-] as const
-
-/** Secondary tools kept reachable but off the main product nav */
-const opsAdvancedNav = [
-  {
-    name: 'Support tools',
-    view: 'dashboard',
-    href: '/dashboard?view=dashboard',
-    iconPath: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
-  },
-  {
-    name: 'Analytics',
-    view: 'analytics',
-    href: '/dashboard?view=analytics',
-    iconPath: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
-  },
-  {
-    name: 'Revenue',
-    view: 'revenue',
-    href: '/dashboard?view=revenue',
-    iconPath: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-  },
-  {
-    name: 'Setup',
-    view: 'connections',
-    href: '/dashboard?view=connections',
-    iconPath: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1',
-  },
-] as const
-
-const attributionNav = [
-  
-  { name: 'Ecosystem', view: 'ecosystem', href: '/attribution/ecosystem', iconPath: 'M3 3v18h18M7 15l4-4 3 2 5-7' },
-{
-    name: 'Command center',
-    view: 'command',
-    href: '/attribution',
-    iconPath: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
-  },
-  {
-    name: 'MDC',
-    view: 'website',
-    href: '/attribution/website',
-    iconPath: 'M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9',
-  },
-  {
-    name: 'UniteHQ',
-    view: 'unite',
-    href: '/attribution/unite',
-    iconPath: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
-  },
-  {
-    name: 'Funnel',
-    view: 'funnel',
-    href: '/attribution/funnel',
-    iconPath: 'M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z',
-  },
-  {
-    name: 'Live feed',
-    view: 'live',
-    href: '/attribution/live',
-    iconPath: 'M13 10V3L4 14h7v7l9-11h-7z',
-  },
-  {
-    name: 'Orgs',
-    view: 'orgs',
-    href: '/attribution/orgs',
-    iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
-  },
-  {
-    name: 'Sources',
-    view: 'sources',
-    href: '/attribution/sources',
-    iconPath: 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z',
-  },
-  {
-    name: 'Setup',
-    view: 'setup',
-    href: '/attribution/setup',
-    iconPath: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z',
-  },
-] as const
-
-function NavLink({
-  item,
-  isActive,
-  product,
-  onClick,
-}: {
-  item: { name: string; href: string; iconPath: string }
-  isActive: boolean
+interface NavItem {
   product: ProductId
-  onClick: () => void
-}) {
-  return (
-    <Link
-      href={item.href}
-      onClick={onClick}
-      className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors min-h-[48px] ${
-        isActive
-          ? product === 'attribution'
-            ? 'bg-teal-400/10 text-teal-300'
-            : 'bg-primary/10 text-primary'
-          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-300'
-      }`}
-    >
-      <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.iconPath} />
-      </svg>
-      <span className="font-medium">{item.name}</span>
-    </Link>
-  )
+  view: string
+  name: string
+  href: string
+  icon: string
+  live?: boolean
+}
+
+const ICON = {
+  grid: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
+  people: 'M17 20h5v-2a4 4 0 00-5-3.87M9 20H2v-2a4 4 0 015-3.87m6-5.13a4 4 0 11-8 0 4 4 0 018 0zm6 2a3 3 0 11-6 0 3 3 0 016 0z',
+  list: 'M4 6h16M4 12h10M4 18h13',
+  money: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V6m0 12v-2m9-4a9 9 0 11-18 0 9 9 0 0118 0z',
+  bolt: 'M13 10V3L4 14h7v7l9-11h-7z',
+  trend: 'M3 3v18h18M7 15l4-4 3 2 5-7',
+  globe: 'M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9',
+  screen: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  funnel: 'M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z',
+  pie: 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055zM20.488 9H15V3.512A9.025 9.025 0 0120.488 9z',
+  mail: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  gear: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z',
+  search: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z',
+  bars: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+  card: 'M3 10h18M7 15h2m4 0h4M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z',
+  link: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1',
+} as const
+
+export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Command center',
+    items: [
+      { product: 'command', view: 'overview', name: 'Overview', href: '/command', icon: ICON.grid },
+      { product: 'command', view: 'people', name: 'People', href: '/command/people', icon: ICON.people },
+      { product: 'command', view: 'tools', name: 'Tools', href: '/command/tools', icon: ICON.list },
+      { product: 'command', view: 'revenue', name: 'Revenue', href: '/command/revenue', icon: ICON.money },
+      { product: 'command', view: 'live', name: 'Live', href: '/command/live', icon: ICON.bolt, live: true },
+    ],
+  },
+  {
+    title: 'Marketing',
+    items: [
+      { product: 'attribution', view: 'command', name: 'Traffic', href: '/attribution', icon: ICON.trend },
+      { product: 'attribution', view: 'sources', name: 'Sources', href: '/attribution/sources', icon: ICON.pie },
+      { product: 'attribution', view: 'funnel', name: 'Funnel', href: '/attribution/funnel', icon: ICON.funnel },
+      { product: 'attribution', view: 'website', name: 'MDC website', href: '/attribution/website', icon: ICON.globe },
+      { product: 'attribution', view: 'unite', name: 'UniteHQ traffic', href: '/attribution/unite', icon: ICON.screen },
+      { product: 'attribution', view: 'ecosystem', name: 'Ecosystem', href: '/attribution/ecosystem', icon: ICON.bars },
+      { product: 'attribution', view: 'orgs', name: 'Orgs emailed', href: '/attribution/orgs', icon: ICON.mail },
+      { product: 'attribution', view: 'live', name: 'Visitor feed', href: '/attribution/live', icon: ICON.bolt },
+      { product: 'attribution', view: 'setup', name: 'Tracking setup', href: '/attribution/setup', icon: ICON.gear },
+    ],
+  },
+  {
+    title: 'Admin',
+    items: [
+      { product: 'ops', view: 'dashboard', name: 'Support tools', href: '/dashboard?view=dashboard', icon: ICON.search },
+      { product: 'ops', view: 'pulse', name: 'Usage detail', href: '/dashboard?view=pulse', icon: ICON.bolt },
+      { product: 'ops', view: 'analytics', name: 'Analytics', href: '/dashboard?view=analytics', icon: ICON.bars },
+      { product: 'ops', view: 'revenue', name: 'Stripe detail', href: '/dashboard?view=revenue', icon: ICON.card },
+      { product: 'ops', view: 'connections', name: 'Connection', href: '/dashboard?view=connections', icon: ICON.link },
+    ],
+  },
+]
+
+const DEFAULT_VIEW: Record<ProductId, string> = { command: 'overview', ops: 'pulse', attribution: 'command' }
+
+/** The nav label for the current page — used as the header title. */
+export function navTitle(product: ProductId, activeView?: string): string {
+  const view = activeView || DEFAULT_VIEW[product]
+  for (const section of NAV_SECTIONS) {
+    const hit = section.items.find((i) => i.product === product && i.view === view)
+    if (hit) return hit.name
+  }
+  return 'SupaOrganized'
 }
 
 export function Sidebar({
@@ -149,214 +109,98 @@ export function Sidebar({
   onClose,
   product = 'ops',
 }: SidebarProps) {
-  const advancedViews = new Set<string>(opsAdvancedNav.map((i) => i.view))
-  const [advancedOpen, setAdvancedOpen] = useState(
-    () => product === 'ops' && Boolean(activeView && advancedViews.has(activeView))
-  )
+  const current = activeView || DEFAULT_VIEW[product]
+  const close = () => onClose?.()
 
-  const handleNavClick = () => {
-    if (onClose) onClose()
-  }
-
-  const defaultOpsView = 'pulse'
-  const isOpsActive = (view: string) =>
-    activeView === view || (!activeView && view === defaultOpsView)
+  // 19 destinations don't fit a short laptop screen, so keep the current one in view.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, [product, current])
 
   return (
     <>
-      {isOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
-          onClick={onClose}
-        />
-      )}
+      {isOpen ? <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={close} /> : null}
 
-      <div
-        className={`
-          fixed lg:static inset-y-0 left-0 z-50
-          w-64 bg-sidebar min-h-screen flex flex-col
-          transform transition-transform duration-300 ease-in-out
-          ${isOpen ? 'translate-x-0' : '-translate-x-full'}
-          lg:translate-x-0
-        `}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 shrink-0 flex-col border-r border-[#262626] bg-[#0f0f0f] transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
       >
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white lg:hidden"
-          aria-label="Close menu"
-        >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-
-        <div className="p-6">
-          <Link
-            href={product === 'attribution' ? '/attribution' : '/dashboard?view=pulse'}
-            className="flex items-center transition-transform hover:scale-[1.02]"
-            onClick={handleNavClick}
-          >
-            <FullLogo className="w-44 h-11" />
+        <div className="flex items-center justify-between px-5 pb-3 pt-5">
+          <Link href="/command" onClick={close} aria-label="Command center home">
+            <FullLogo className="h-10 w-40" />
           </Link>
-        </div>
-
-        <div className="px-4 mb-3">
-          <Link
-            href="/command"
-            onClick={handleNavClick}
-            className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 min-h-[40px]"
+          <button
+            type="button"
+            onClick={close}
+            className="grid h-9 w-9 place-items-center rounded-lg text-[#9c9c9c] hover:text-[#efefef] lg:hidden"
+            aria-label="Close menu"
           >
-            <span aria-hidden>←</span> Command center
-          </Link>
+            ✕
+          </button>
         </div>
 
-        {/* Product switcher — two products, one shell */}
-        <div className="px-4 mb-4">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">
-            Product
-          </p>
-          <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-700 bg-slate-900/50 p-1">
-            <Link
-              href="/dashboard?view=pulse"
-              onClick={handleNavClick}
-              className={`rounded-md px-2 py-2 text-center text-xs font-semibold transition-colors min-h-[40px] flex items-center justify-center ${
-                product === 'ops'
-                  ? 'bg-primary text-black'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              UniteHQ Usage
-            </Link>
-            <Link
-              href="/attribution"
-              onClick={handleNavClick}
-              className={`rounded-md px-2 py-2 text-center text-xs font-semibold transition-colors min-h-[40px] flex items-center justify-center ${
-                product === 'attribution'
-                  ? 'bg-teal-400 text-black'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              MDC Track
-            </Link>
-          </div>
-        </div>
-
-        {product === 'ops' && connectionName && (
-          <div className="px-4 mb-4">
-            <div className="bg-dark-surface border border-dark-border rounded-lg px-3 py-2">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                <span className="text-sm text-gray-400 truncate">{connectionName}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {product === 'attribution' && (
-          <div className="px-4 mb-4">
-            <div className="space-y-2">
-              <div className="rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2">
-                <p className="text-[11px] text-teal-200/90 leading-snug">
-                  modern-day-coach.com · app.unite-hq.com
-                </p>
-              </div>
-              <BotToggle />
-            </div>
-          </div>
-        )}
-
-        <nav className="flex-1 px-4 overflow-y-auto">
-          {product === 'ops' ? (
-            <>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2 px-1">
-                Product usage
+        <nav ref={navRef} className="flex-1 overflow-y-auto px-3 pb-4">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="mt-3 first:mt-0">
+              <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6b6b6b]">
+                {section.title}
               </p>
-              <ul className="space-y-1 mb-4">
-                {opsPrimaryNav.map((item) => (
-                  <li key={item.view}>
-                    <NavLink
-                      item={item}
-                      isActive={isOpsActive(item.view)}
-                      product={product}
-                      onClick={handleNavClick}
-                    />
-                  </li>
-                ))}
-              </ul>
-
-              <button
-                type="button"
-                onClick={() => setAdvancedOpen((o) => !o)}
-                className="w-full flex items-center justify-between px-1 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:text-slate-300 transition-colors"
-                aria-expanded={advancedOpen}
-              >
-                <span>Advanced</span>
-                <svg
-                  className={`w-3.5 h-3.5 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              {advancedOpen && (
-                <ul className="space-y-1 mt-1">
-                  {opsAdvancedNav.map((item) => (
-                    <li key={item.view}>
-                      <NavLink
-                        item={item}
-                        isActive={isOpsActive(item.view)}
-                        product={product}
-                        onClick={handleNavClick}
-                      />
+              <ul className="space-y-0.5">
+                {section.items.map((item) => {
+                  const active = item.product === product && item.view === current
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={close}
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors lg:min-h-[36px] ${
+                          active
+                            ? 'bg-[#1e1e1e] text-[#efefef]'
+                            : 'text-[#9c9c9c] hover:bg-[#161616] hover:text-[#efefef]'
+                        }`}
+                      >
+                        <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={item.icon} />
+                        </svg>
+                        {item.name}
+                        {item.live ? <span className="cc-live-dot ml-auto h-1.5 w-1.5 rounded-full bg-[#0aac23]" /> : null}
+                      </Link>
                     </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <ul className="space-y-1">
-              {attributionNav.map((item) => {
-                const isActive =
-                  activeView === item.view || (!activeView && item.view === 'command')
-                return (
-                  <li key={item.name}>
-                    <NavLink
-                      item={item}
-                      isActive={isActive}
-                      product={product}
-                      onClick={handleNavClick}
-                    />
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                  )
+                })}
+              </ul>
+              {section.title === 'Marketing' && product === 'attribution' ? (
+                <div className="mt-2 px-1">
+                  <BotToggle />
+                </div>
+              ) : null}
+            </div>
+          ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-700">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-slate-700 rounded-full flex items-center justify-center flex-shrink-0">
-              <span className="text-slate-300 font-medium text-sm">
-                {userEmail.charAt(0).toUpperCase()}
-              </span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm text-white truncate">{userEmail}</p>
-              <button
-                onClick={() => {
-                  onLogout()
-                  if (onClose) onClose()
-                }}
-                className="text-xs text-slate-400 hover:text-primary transition-colors min-h-[32px]"
-              >
-                Log out
-              </button>
-            </div>
-          </div>
+        <div className="border-t border-[#262626] p-4">
+          {connectionName ? (
+            <p className="mb-2 flex items-center gap-2 text-[11px] text-[#9c9c9c]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0aac23]" />
+              <span className="truncate">Connected · {connectionName}</span>
+            </p>
+          ) : null}
+          <p className="truncate text-xs text-[#efefef]">{userEmail}</p>
+          <button
+            type="button"
+            onClick={() => {
+              onLogout()
+              close()
+            }}
+            className="mt-1 min-h-[28px] text-xs text-[#9c9c9c] hover:text-[#efefef]"
+          >
+            Log out
+          </button>
         </div>
-      </div>
+      </aside>
     </>
   )
 }
@@ -364,13 +208,70 @@ export function Sidebar({
 export function MobileMenuButton({ onClick }: { onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="lg:hidden p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+      className="-ml-2 grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#9c9c9c] hover:text-[#efefef] lg:hidden"
       aria-label="Open menu"
     >
-      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+      <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6h16M4 12h16M4 18h16" />
       </svg>
     </button>
+  )
+}
+
+/**
+ * Sidebar + sticky title bar + content column. Every page in the app sits in
+ * this frame; `controls` is whatever that page needs in the bar.
+ */
+export function AppFrame({
+  product,
+  activeView,
+  title,
+  userEmail,
+  onLogout,
+  connectionName,
+  isOpen,
+  onOpen,
+  onClose,
+  controls,
+  children,
+}: {
+  product: ProductId
+  activeView?: string
+  title?: string
+  userEmail: string
+  onLogout: () => void
+  connectionName?: string
+  isOpen: boolean
+  onOpen: () => void
+  onClose: () => void
+  controls?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div className="cc flex min-h-screen bg-[#0a0a0a]">
+      <Sidebar
+        product={product}
+        activeView={activeView}
+        userEmail={userEmail}
+        onLogout={onLogout}
+        connectionName={connectionName}
+        isOpen={isOpen}
+        onClose={onClose}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-[#262626] bg-[#0a0a0a]/90 backdrop-blur">
+          <div className="mx-auto flex min-h-[60px] w-full max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6 lg:px-8">
+            <MobileMenuButton onClick={onOpen} />
+            <h1 className="mr-auto text-lg font-semibold tracking-tight text-[#efefef]">
+              {title ?? navTitle(product, activeView)}
+            </h1>
+            {controls}
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 sm:px-6 lg:px-8">{children}</main>
+      </div>
+    </div>
   )
 }

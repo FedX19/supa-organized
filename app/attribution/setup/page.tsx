@@ -53,7 +53,7 @@ export default function AttributionSetupPage() {
 
   return (
     <AttributionShell activeNav="setup">
-      <h1 className="text-2xl font-semibold text-white mb-1">Setup & cutover</h1>
+      <h2 className="text-base font-semibold text-white mb-1">Setup & cutover</h2>
       <p className="text-sm text-slate-400 mb-6 max-w-2xl">
         MDC Track lives inside SupaOrganized as a second product. UniteHQ Usage is unchanged. You run
         the SQL migrations in Supabase; then point beacons at the collect URL below.
@@ -182,18 +182,23 @@ on conflict do nothing;`}
       </Section>
 
       <Section title="Product map" tone="default">
-        <div className="grid gap-3 sm:grid-cols-2 text-sm">
+        <div className="grid gap-3 sm:grid-cols-3 text-sm">
           <div className="rounded-xl border border-card-border p-3">
-            <p className="font-semibold text-primary">UniteHQ Usage</p>
-            <p className="text-slate-400 mt-1">/dashboard — Usage home; Advanced for support, analytics, revenue, setup</p>
-            <p className="text-xs text-slate-500 mt-2">Unchanged by this merge</p>
+            <p className="font-semibold text-white">Command center</p>
+            <p className="text-slate-400 mt-1">/command — who signs in, what they do, tools, revenue, live</p>
+            <p className="text-xs text-slate-500 mt-2">Where the app opens</p>
           </div>
-          <div className="rounded-xl border border-teal-500/30 p-3">
-            <p className="font-semibold text-teal-300">MDC Track</p>
+          <div className="rounded-xl border border-card-border p-3">
+            <p className="font-semibold text-white">Marketing</p>
             <p className="text-slate-400 mt-1">
-              /attribution — command center, MDC, UniteHQ, funnel, live, setup
+              /attribution — traffic, sources, funnel, MDC website, UniteHQ, orgs, visitor feed
             </p>
-            <p className="text-xs text-slate-500 mt-2">New product via sidebar switcher</p>
+            <p className="text-xs text-slate-500 mt-2">Anonymous visitors, no names or emails</p>
+          </div>
+          <div className="rounded-xl border border-card-border p-3">
+            <p className="font-semibold text-white">Admin</p>
+            <p className="text-slate-400 mt-1">/dashboard — support tools, usage detail, analytics, Stripe detail, connection</p>
+            <p className="text-xs text-slate-500 mt-2">All three share one sidebar</p>
           </div>
         </div>
       </Section>
