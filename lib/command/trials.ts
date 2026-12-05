@@ -1,4 +1,5 @@
 import type { ActivityEvent, OverviewPayload, Person, ToolKey, TrialRow } from './types'
+import type { IdentityKind } from '../identity'
 
 /**
  * Free league trials, shaped for the Trials page. Pure: no fetching, no
@@ -26,6 +27,8 @@ export interface TrialView extends TrialRow {
   lastAction: string | null
   /** Hidden by default: your own test signups and platform admins. */
   internal: boolean
+  /** Why it is hidden: test, admin or internal. real = shown. */
+  identity: IdentityKind
 }
 
 export interface TrialSummary {
@@ -70,7 +73,11 @@ export function buildTrials(
   const rows: TrialView[] = []
   for (const trial of overview.trials ?? []) {
     const person = trial.profileId ? people.get(trial.profileId) : undefined
-    const internal = Boolean(person?.internal)
+    // The trial's own email and code count even before anyone claims a profile.
+    const personKind: IdentityKind = person?.identity ?? (person?.internal ? 'internal' : 'real')
+    // Same rule as mergeIdentity in lib/identity.ts (kept inline so the unit tests run without a bundler).
+    const identity: IdentityKind = trial.identity && trial.identity !== 'real' ? trial.identity : personKind
+    const internal = identity !== 'real'
     if (internal && !options.includeTeam) continue
     const since = trial.startedAt ? Date.parse(trial.startedAt) : NaN
     const events = trial.profileId && Number.isFinite(since)
@@ -92,6 +99,7 @@ export function buildTrials(
       lastSeenAt: last?.t ?? person?.lastSignInAt ?? null,
       lastAction: last ? (last.d ? `${last.a} · ${last.d}` : last.a) : null,
       internal,
+      identity,
     })
   }
   return rows.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1))

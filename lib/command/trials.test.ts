@@ -84,3 +84,30 @@ test('the website funnel counts people once per step and never loses a signup', 
   assert.equal(counts.started, 1)
   assert.deepEqual(counts.startedByCode, { 'll-garner': 1 })
 })
+
+test('a test signup is hidden even before its email is confirmed', () => {
+  const trial: TrialRow = {
+    id: 't-test', email: 'federowt+jy19@gmail.com', name: 'Jim Yeager', league: 'Test LL', place: null, teams: null, phone: null,
+    orgCode: 'test1234', from: null, selfServe: true, requestedAt: at(-1), startedAt: null, expiresAt: null, endedEarly: false,
+    profileId: null, converted: false, identity: 'test',
+  }
+  const real: TrialRow = { ...trial, id: 't-real', email: 'director@league.org', orgCode: 'll-westfield', identity: 'real', name: 'Pat' }
+  const overview = { trials: [trial, real], events: [], people: [] }
+  const hidden = buildTrials(overview, { now, includeTeam: false })
+  assert.deepEqual(hidden.map((row) => row.id), ['t-real'])
+  const shown = buildTrials(overview, { now, includeTeam: true })
+  assert.equal(shown.find((row) => row.id === 't-test')?.identity, 'test')
+  assert.equal(summarizeTrials(hidden).signedUp, 1)
+})
+
+test('a claimed profile that is an admin hides the trial too', () => {
+  const trial: TrialRow = {
+    id: 't-admin', email: 'someone@league.org', name: null, league: null, place: null, teams: null, phone: null,
+    orgCode: null, from: null, selfServe: true, requestedAt: at(-1), startedAt: at(-1), expiresAt: at(10), endedEarly: false,
+    profileId: 'p-admin', converted: false, identity: 'real',
+  }
+  const admin: Person = { ...person('p-admin', true), identity: 'admin' }
+  const rows = buildTrials({ trials: [trial], events: [], people: [admin] }, { now, includeTeam: true })
+  assert.equal(rows[0].identity, 'admin')
+  assert.equal(buildTrials({ trials: [trial], events: [], people: [admin] }, { now, includeTeam: false }).length, 0)
+})

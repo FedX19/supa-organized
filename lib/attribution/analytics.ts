@@ -268,6 +268,8 @@ export function buildDualAnalytics(
   const lastSeen = new Map<string, number>()
   const pool = chronological.filter((ev) => {
     const kind = (ev.event_type || '').toLowerCase()
+    // "engaged" only tells real visitors from link scanners; it isn't traffic.
+    if (kind === 'engaged') return false
     if (!['page_view', 'form_submit', 'cta_click'].includes(kind) || !ev.session_id) return true
     const label = String(ev.meta?.label || ev.meta?.form_type || '')
     const key = [ev.property, kind, ev.path, ev.session_id, label].join('|')

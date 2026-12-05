@@ -1,6 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/metrics/fetch-all'
 import { resolveIdentityGraph } from '@/lib/metrics/identity'
+import { classifyIdentity, mergeIdentity, rulesFromEnv, type IdentityKind } from '../identity'
 import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
 
 /**
@@ -233,6 +234,7 @@ function accessLabel(m: { status: string | null; billingMode: string | null; sou
  * Read-only. A database without the trial tables simply has no trials.
  */
 async function collectTrials(client: SupabaseClient): Promise<TrialRow[]> {
+  const rules = rulesFromEnv()
   const [trials, leagues] = await Promise.all([
     fetchAll<Row>(client, 'mdc_league_director_trials', {
       columns:
@@ -261,6 +263,7 @@ async function collectTrials(client: SupabaseClient): Promise<TrialRow[]> {
     const attribution = (row.attribution && typeof row.attribution === 'object' ? row.attribution : {}) as Row
     return {
       id: str(row.id) ?? email,
+      identity: classifyIdentity(email, str(row.org_code) ?? null, rules),
       email,
       name: str(row.contact_name) ?? null,
       league: str(row.league_name) ?? null,
@@ -306,7 +309,11 @@ export async function collectOverview(
       .filter((v): v is string => Boolean(v))
   )
 
+  const rules = rulesFromEnv()
   const people: Person[] = graph.users.map((u) => {
+    // Known lists win (an admin stays admin), then the email rules.
+    const listed: IdentityKind = admins.has(u.profileId) ? 'admin' : testUsers.has(u.profileId) ? 'test' : 'real'
+    const identity = mergeIdentity(listed, classifyIdentity(u.email, null, rules))
     const membershipPaying =
       u.membership?.status === 'active' && u.membership.billingMode !== 'offline'
     const coachClient = payingClients.has(u.profileId)
@@ -318,7 +325,8 @@ export async function collectOverview(
       orgs: u.orgIds.map((id) => graph.orgs.get(id)?.name).filter((v): v is string => Boolean(v)),
       signedUpAt: u.signedUpAt?.toISOString() ?? null,
       lastSignInAt: u.lastSignInAt?.toISOString() ?? null,
-      internal: admins.has(u.profileId) || testUsers.has(u.profileId),
+      internal: identity !== 'real',
+      identity,
       access: accessLabel(u.membership) ?? (coachClient ? 'Coach client · active' : null),
       paying: Boolean(membershipPaying || coachClient),
     }

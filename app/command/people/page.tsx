@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useCommand } from '@/components/command/CommandProvider'
-import { Avatar, Card, Empty, KindTag, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
+import { Avatar, IdentityBadge, Card, Empty, KindTag, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
 import { fmtInt, fmtMoney, PersonRow, timeAgo } from '@/lib/command/aggregate'
 
 type Show = 'all' | 'active' | 'new' | 'paying' | 'quiet' | 'never'
@@ -134,7 +134,7 @@ function PeopleInner() {
                         <div className="min-w-0">
                           <p className="truncate font-medium">
                             {r.person.name}
-                            {r.person.internal ? <span className="ml-2 text-[10px] font-normal text-[var(--cc-warn)]">TEAM</span> : null}
+                            <IdentityBadge identity={r.person.identity ?? (r.person.internal ? 'internal' : 'real')} />
                           </p>
                           <p className="truncate text-xs text-[var(--cc-muted)]">
                             <KindTag kind={r.person.kind} />

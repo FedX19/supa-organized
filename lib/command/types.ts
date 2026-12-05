@@ -1,4 +1,5 @@
 import type { SourceKey } from './revenue-sources'
+import type { IdentityKind } from '../identity'
 
 /**
  * Command Center — shared shapes between the API and the UI.
@@ -66,6 +67,8 @@ export interface Person {
   lastSignInAt: string | null
   /** Platform admins and flagged test accounts — hidden by default. */
   internal: boolean
+  /** real, test, admin or internal — see lib/identity.ts. internal above = not real. */
+  identity: IdentityKind
   /** Human label for their MDC access, e.g. "MDC Individual · active". */
   access: string | null
   /** True only when a card is actually being billed (not comped / offline). */
@@ -117,6 +120,8 @@ export interface TrialRow {
   profileId: string | null
   /** They now direct a paying league. */
   converted: boolean
+  /** From the trial's own email and code, so unconfirmed test signups are caught too. */
+  identity: IdentityKind
 }
 
 export interface OverviewPayload {
@@ -154,6 +159,8 @@ export interface Payment {
   payer: string
   /** card = charged through Stripe; outside = invoice marked paid outside Stripe (check, bank transfer). */
   method: 'card' | 'outside'
+  /** From the payer's email. Payments by test or internal accounts are hidden by default. */
+  identity: IdentityKind
 }
 
 /** A sent invoice nobody has paid yet. Not revenue until it is paid. */

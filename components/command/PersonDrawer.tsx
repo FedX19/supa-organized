@@ -60,7 +60,11 @@ export function PersonDrawer() {
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
               <KindTag kind={person.kind} />
               {row ? <StatusPill status={row.status} /> : null}
-              {person.internal ? <span className="text-xs text-[var(--cc-warn)]">Team / test account</span> : null}
+              {person.internal ? (
+                <span className="text-xs text-[var(--cc-warn)]">
+                  {person.identity === 'admin' ? 'Admin account' : person.identity === 'test' ? 'Test account' : 'Internal account'} · hidden by default
+                </span>
+              ) : null}
             </div>
           </div>
           <button

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AttributionShell } from '@/components/attribution/AttributionShell'
 import { KpiCard } from '@/components/attribution/KpiCard'
 import { StatusBanner } from '@/components/attribution/StatusBanner'
-import { BOTS_EVENT, readShowBots } from '@/components/attribution/BotToggle'
+import { useVisitorBuckets, VisitorFilter } from '@/components/command/VisitorFilter'
+import type { VisitorBucket } from '@/lib/attribution/visitor-kind'
 import { createSupabaseClient } from '@/lib/supabase'
 import { formatNumber } from '@/lib/attribution/format'
 import { ClientWhen } from '@/components/attribution/ClientWhen'
@@ -29,7 +30,30 @@ type OrgRow = {
   trial_form_started?: boolean
   trial_requested?: string | null
   trial_activated?: string | null
+  sends_count?: number
+  untracked_sends?: number
+  first_sent?: string | null
+  last_sent?: string | null
+  steps?: string[]
+  send_status?: string | null
   url: string | null
+}
+
+type OrgsResponse = {
+  rows?: OrgRow[]
+  byBucket?: Partial<Record<VisitorBucket, number>>
+  summary?: string
+  migrationRequired?: boolean
+  sendsMigrationRequired?: boolean
+  sends?: { total: number; untracked: number }
+  warning?: string
+  error?: string
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  bounced: 'Bounced',
+  auto_reply: 'Auto-reply',
+  replied: 'Replied',
 }
 
 type Filter = 'all' | 'little_league' | 'travel' | 'visited' | 'waiting'
@@ -58,8 +82,9 @@ export default function AttributionOrgsPage() {
   const [migrationRequired, setMigrationRequired] = useState(false)
   const [loading, setLoading] = useState(true)
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null)
-  const [includeBots, setIncludeBots] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
+  const [buckets, setBuckets] = useVisitorBuckets()
+  const [meta, setMeta] = useState<Omit<OrgsResponse, 'rows'>>({})
 
   const refresh = useCallback(async () => {
     try {
@@ -69,20 +94,20 @@ export default function AttributionOrgsPage() {
         setLoading(false)
         return
       }
-      const showBots = readShowBots()
-      setIncludeBots(showBots)
-      const res = await fetch(`/api/attribution/orgs?include_bots=${showBots ? '1' : '0'}`, {
+      const res = await fetch(`/api/attribution/orgs?kinds=${encodeURIComponent(buckets.join(','))}`, {
         headers,
         cache: 'no-store',
       })
-      const data = await res.json()
+      const data = (await res.json()) as OrgsResponse
       if (!res.ok) {
         setError(data.error || `HTTP ${res.status}`)
         setMigrationRequired(Boolean(data.migrationRequired))
         setLoading(false)
         return
       }
-      setRows(data.rows || [])
+      const { rows: nextRows, ...rest } = data
+      setRows(nextRows || [])
+      setMeta(rest)
       setMigrationRequired(Boolean(data.migrationRequired))
       setError(null)
       setLastFetchedAt(new Date().toISOString())
@@ -91,13 +116,10 @@ export default function AttributionOrgsPage() {
       setError(err instanceof Error ? err.message : 'Failed to load')
       setLoading(false)
     }
-  }, [])
+  }, [buckets])
 
   useEffect(() => {
     void refresh()
-    const onToggle = () => void refresh()
-    window.addEventListener(BOTS_EVENT, onToggle)
-    return () => window.removeEventListener(BOTS_EVENT, onToggle)
   }, [refresh])
 
   const visible = useMemo(() => {
@@ -105,12 +127,14 @@ export default function AttributionOrgsPage() {
       if (filter === 'little_league') return row.org_type === 'little_league'
       if (filter === 'travel') return row.org_type === 'travel'
       if (filter === 'visited') return row.visited
-      if (filter === 'waiting') return row.in_registry && !row.visited
+      if (filter === 'waiting') return (row.in_registry || (row.sends_count ?? 0) > 0) && !row.visited
       return true
     })
   }, [rows, filter])
 
-  const emailed = rows.filter((r) => r.in_registry).length
+  const emailed = rows.filter((r) => r.in_registry || (r.sends_count ?? 0) > 0).length
+  const totalSends = meta.sends?.total ?? 0
+  const untrackedSends = meta.sends?.untracked ?? 0
   const visited = rows.filter((r) => r.visited).length
   const signups = rows.filter((r) => r.clicked_signup).length
   const unite = rows.filter((r) => r.clicked_unite).length
@@ -130,10 +154,17 @@ export default function AttributionOrgsPage() {
       <h2 className="text-base font-semibold text-white mb-1">Orgs we emailed</h2>
       <p className="text-sm text-slate-400 mb-4 max-w-2xl">
         Each outreach link is <span className="text-slate-300">?o=org-code&amp;c=campaign</span>.
-        This view compares the registry with real visits. {includeBots ? 'Bots are included.' : 'Humans only.'}
+        Every email is logged as a send, so a league emailed twice shows both. Visits count real people
+        by default; tap a type below to add it back in.
       </p>
+      <div className="mb-4 space-y-2">
+        <VisitorFilter value={buckets} onChange={setBuckets} counts={meta.byBucket} />
+        {meta.summary ? <p className="text-xs text-[var(--cc-muted)]">{meta.summary}</p> : null}
+        {meta.warning ? <p className="text-xs text-amber-200">{meta.warning}</p> : null}
+      </div>
       <StatusBanner
-        eventCount={visited}
+        eventCount={rows.length}
+        noun={['org', 'orgs']}
         lastFetchedAt={lastFetchedAt}
         error={error}
         migrationRequired={migrationRequired}
@@ -146,12 +177,28 @@ export default function AttributionOrgsPage() {
           so names, emails, and batch dates can be stored.
         </p>
       ) : null}
+      {meta.sendsMigrationRequired ? (
+        <p className="mb-4 text-sm text-amber-200">
+          Sends aren&apos;t logged yet. Run{' '}
+          <code className="text-amber-100">supabase/migrations/20261205120000_outreach_sends.sql</code>{' '}
+          to add every email sent since Nov 23 and the leagues missing from this list.
+        </p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-4">
-        <KpiCard label="Orgs emailed" value={formatNumber(emailed)} hint="Rows in the registry" tone="teal" />
+        <KpiCard
+          label="Orgs emailed"
+          value={formatNumber(emailed)}
+          hint={
+            totalSends
+              ? `${formatNumber(totalSends)} emails · ${formatNumber(untrackedSends)} with a plain link we can't tie to a league`
+              : 'Rows in the registry'
+          }
+          tone="teal"
+        />
         <KpiCard
           label="Orgs that visited"
           value={formatNumber(visited)}
-          hint={emailed ? `${Math.round((visited / emailed) * 100)}% of the registry` : 'Human page views with an org code'}
+          hint={emailed ? `${Math.round((visited / emailed) * 100)}% of orgs emailed` : 'Visits with a league code'}
           tone="indigo"
         />
         <KpiCard label="Clicked signup" value={formatNumber(signups)} hint="Contact, form, or league onboard" tone="amber" />
@@ -185,7 +232,7 @@ export default function AttributionOrgsPage() {
             <tr className="border-b border-card-border">
               <th className="px-4 py-3 font-medium">Org</th>
               <th className="px-3 py-3 font-medium">Type</th>
-              <th className="px-3 py-3 font-medium">Batch</th>
+              <th className="px-3 py-3 font-medium">Emails</th>
               <th className="px-3 py-3 font-medium">First</th>
               <th className="px-3 py-3 font-medium">Last</th>
               <th className="px-3 py-3 text-right font-medium">Sessions</th>
@@ -198,17 +245,17 @@ export default function AttributionOrgsPage() {
           <tbody>
             {loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-6 text-slate-500">
+                <td colSpan={10} className="px-4 py-6 text-slate-500">
                   Loading orgs…
                 </td>
               </tr>
             ) : null}
             {!loading && visible.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-6 text-slate-400">
-                  No orgs yet. Mint links with{' '}
-                  <code className="text-slate-200">node scripts/mint-org-links.mjs batch.csv --register</code>{' '}
-                  from the modern-day-coach repo.
+                <td colSpan={10} className="px-4 py-6 text-slate-400">
+                  No orgs match. Mint links with{' '}
+                  <code className="text-slate-200">node scripts/mint-org-links.mjs batch.csv</code>{' '}
+                  (it registers the org and logs the send).
                 </td>
               </tr>
             ) : null}
@@ -221,7 +268,29 @@ export default function AttributionOrgsPage() {
                 </td>
                 <td className="px-3 py-3 text-slate-300">{TYPE_LABEL[row.org_type]}</td>
                 <td className="px-3 py-3 text-slate-400">
-                  <div>{row.batch_date || '—'}</div>
+                  {row.sends_count ? (
+                    <>
+                      <div className="text-slate-200">
+                        {row.sends_count} {row.sends_count === 1 ? 'email' : 'emails'}
+                        {row.steps?.length ? <span className="text-slate-500"> · {row.steps.join(', ')}</span> : null}
+                      </div>
+                      {row.last_sent ? (
+                        <div className="text-[11px] text-slate-500">
+                          Last <ClientWhen iso={row.last_sent} mode="when" />
+                        </div>
+                      ) : null}
+                      {row.untracked_sends ? (
+                        <div className="text-[11px] text-amber-200/90">
+                          {row.untracked_sends === row.sends_count ? 'Plain link, not tracked' : `${row.untracked_sends} with a plain link`}
+                        </div>
+                      ) : null}
+                      {row.send_status ? (
+                        <div className="text-[11px] text-slate-300">{STATUS_LABEL[row.send_status] ?? row.send_status}</div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div>{row.batch_date || '—'}</div>
+                  )}
                   <div className="text-[11px] text-slate-500">{row.campaign || ''}</div>
                 </td>
                 <td className="px-3 py-3 text-slate-300">

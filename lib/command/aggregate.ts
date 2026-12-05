@@ -299,7 +299,7 @@ export function buildView(
     return Boolean(byId.get(profileId)?.internal)
   }
   for (const pay of payments?.payments ?? []) {
-    if (fromTeam(pay.profileId)) continue
+    if (fromTeam(pay.profileId) || (!includeTeam && pay.identity && pay.identity !== 'real')) continue
     const ms = Date.parse(pay.t)
     const net = pay.status === 'failed' ? 0 : pay.amountCents - pay.refundedCents
     if (ms >= startMs && ms <= endMs) {
@@ -583,6 +583,7 @@ export function revenueSummary(
   for (const pay of payments.payments) {
     if (pay.status === 'failed') continue
     if (!includeTeam && pay.profileId && internal.has(pay.profileId)) continue
+    if (!includeTeam && pay.identity && pay.identity !== 'real') continue
     const ms = Date.parse(pay.t)
     if (Number.isNaN(ms) || ms > now.getTime()) continue
     refundedCents += pay.refundedCents

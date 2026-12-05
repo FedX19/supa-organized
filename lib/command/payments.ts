@@ -3,6 +3,7 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/metrics/fetch-all'
 import type { OutstandingInvoice, Payment, PaymentsPayload, SubscriptionRow } from './types'
 import { classify, InvoiceFacts, isLeagueInvoice } from './revenue-sources'
+import { classifyIdentity, rulesFromEnv } from '../identity'
 
 /**
  * Payments for the Command Center, read live from Stripe.
@@ -181,6 +182,7 @@ export async function readAccount(
   error?: string
 }> {
   const opts: Stripe.RequestOptions | undefined = stripeAccount ? { stripeAccount } : undefined
+  const identityRules = rulesFromEnv()
   const payments: Payment[] = []
   const subscriptions: SubscriptionRow[] = []
   const outstanding: OutstandingInvoice[] = []
@@ -236,6 +238,7 @@ export async function readAccount(
         source,
         payer,
         method: 'card',
+        identity: classifyIdentity(email, null, identityRules),
       })
     }
 
@@ -266,6 +269,7 @@ export async function readAccount(
         source,
         payer,
         method: 'outside',
+        identity: classifyIdentity(email, null, identityRules),
       })
     }
 

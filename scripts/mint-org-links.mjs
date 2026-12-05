@@ -2,14 +2,20 @@
 /**
  * Mint clean per-org outreach links for modern-day-coach.com.
  *
- *   node scripts/mint-org-links.mjs batch.csv
+ *   MDC_TRACK_FORWARD_SECRET=... node scripts/mint-org-links.mjs batch.csv
+ *   node scripts/mint-org-links.mjs batch.csv --dry-run          (links only, nothing stored)
  *   node scripts/mint-org-links.mjs batch.csv --out links.csv
- *   MDC_TRACK_FORWARD_SECRET=... node scripts/mint-org-links.mjs batch.csv --register
  *
- * CSV columns: name,type,email,batch_date,campaign,path,code
+ * Registering is the default: each org is stored in the Press Box registry, and
+ * when the row has a step (E1, E2, "E1 (visual)") the email is logged in the
+ * send log too, so every send shows up on the Orgs page. A code that is already
+ * registered keeps its first batch and campaign; the new email is just a new send.
+ *
+ * CSV columns: name,type,email,batch_date,campaign,path,code,step,sent_at,sender
  *   type: little_league | travel | other
  *   path defaults to /leagues
  *   code is optional (generated as ll- / tb- / org- plus a slug)
+ *   step: set it when you send this batch; sent_at defaults to now (ISO time)
  *
  * Links look like:
  *   https://www.modern-day-coach.com/leagues?o=ll-westfield&c=ll-nov-2026
@@ -104,13 +110,14 @@ function parseCsv(text) {
 }
 
 function usage() {
-  console.error("Usage: node scripts/mint-org-links.mjs <batch.csv> [--out links.csv] [--register]");
+  console.error("Usage: node scripts/mint-org-links.mjs <batch.csv> [--out links.csv] [--dry-run]");
   process.exit(1);
 }
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 if (!args.length || args.includes("-h") || args.includes("--help")) usage();
-const register = args.includes("--register");
+// --register is still accepted; registering is now the default.
+const register = !args.includes("--dry-run");
 const outIdx = args.indexOf("--out");
 const outPath = outIdx >= 0 ? args[outIdx + 1] : "";
 const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--out");
@@ -159,6 +166,9 @@ for (const cells of table.slice(1)) {
     path: url.pathname,
     code,
     url: url.toString(),
+    step: get("step"),
+    sent_at: get("sent_at"),
+    sender: get("sender"),
   });
 }
 
@@ -177,13 +187,13 @@ if (outPath) writeFileSync(outPath, csv);
 process.stdout.write(csv);
 
 if (!register) {
-  console.error(`\n${orgs.length} link(s). Pass --register to store names in MDC Track.`);
+  console.error(`\n${orgs.length} link(s). Dry run: nothing was stored. Run without --dry-run to register them.`);
   process.exit(0);
 }
 
-const secret = process.env.MDC_TRACK_FORWARD_SECRET;
+const secret = (process.env.MDC_TRACK_FORWARD_SECRET || "").trim();
 if (!secret) {
-  console.error("\n--register needs MDC_TRACK_FORWARD_SECRET in the environment. Links above are still valid.");
+  console.error("\nNOT REGISTERED: set MDC_TRACK_FORWARD_SECRET (or pass --dry-run). The links above work, but the Orgs page won't show these orgs.");
   process.exit(2);
 }
 
@@ -202,15 +212,25 @@ const res = await fetch(REGISTER_URL, {
       campaign: org.campaign,
       path: org.path,
       code: org.code,
+      step: org.step || undefined,
+      sent_at: org.sent_at || undefined,
+      sender: org.sender || undefined,
     })),
   }),
 });
 const data = await res.json().catch(() => ({}));
-if (!res.ok) {
-  console.error(`\nRegister failed (${res.status}): ${data.error || "unknown"}`);
+if (!res.ok || data.ok === false) {
+  console.error(`\nNOT REGISTERED (${res.status}): ${data.error || res.statusText || "unknown error"}`);
+  if (res.status === 401) {
+    console.error("The secret was rejected. Check that MDC_TRACK_FORWARD_SECRET matches the supa-organized Vercel project (no extra spaces or newline).");
+  }
   if (data.migrationRequired) {
-    console.error("Run supabase/migrations/20261127180000_outreach_orgs.sql in the SupaOrganized Supabase SQL editor, then re-run with --register.");
+    console.error("Run the outreach SQL files in supabase/migrations in the SupaOrganized Supabase SQL editor, then re-run.");
   }
   process.exit(1);
 }
-console.error(`\nRegistered ${data.upserted ?? orgs.length} org(s) in MDC Track.`);
+const logged = orgs.filter((o) => o.step || o.sent_at).length;
+console.error(
+  `\nRegistered: ${data.added ?? 0} new org(s), ${data.alreadyRegistered ?? 0} already in Press Box.` +
+    (logged ? ` Sends logged: ${data.sendsRecorded ?? 0} of ${logged}.` : " No step column, so no sends were logged.")
+);
