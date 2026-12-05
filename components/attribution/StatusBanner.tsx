@@ -8,8 +8,11 @@ export function StatusBanner({
   error,
   migrationRequired,
   onRefresh,
+  noun = ['event', 'events'],
 }: {
   eventCount: number
+  /** What the count is of, singular and plural. Default: events. */
+  noun?: [string, string]
   lastFetchedAt: string | null
   error: string | null
   migrationRequired?: boolean
@@ -34,7 +37,7 @@ export function StatusBanner({
           : error
             ? `Error: ${error}`
             : live
-              ? `Live · ${eventCount} event${eventCount === 1 ? '' : 's'} loaded`
+              ? `Live · ${eventCount} ${eventCount === 1 ? noun[0] : noun[1]} loaded`
               : 'Connected · waiting for traffic'}
       </span>
       {lastFetchedAt ? (

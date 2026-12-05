@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useCommand } from '@/components/command/CommandProvider'
 import { FunnelBars } from '@/components/command/charts'
-import { Avatar, Card, Empty, KpiTile, Skeleton, ToolChip } from '@/components/command/ui'
+import { useVisitorBuckets, VisitorFilter } from '@/components/command/VisitorFilter'
+import { VISITOR_BUCKETS, type VisitorBucket } from '@/lib/attribution/visitor-kind'
+import { Avatar, Card, describeHidden, Empty, IdentityBadge, KpiTile, Skeleton, ToolChip } from '@/components/command/ui'
 import { fmtInt, timeAgo, type FunnelStep } from '@/lib/command/aggregate'
 import {
   buildTrials, summarizeTrials, trialOrigin, trialsInRange, TRIAL_STATE_LABEL,
@@ -12,6 +14,8 @@ import {
 } from '@/lib/command/trials'
 import type { TrialFunnelCounts } from '@/lib/command/trial-funnel'
 import { createSupabaseClient } from '@/lib/supabase'
+
+type FunnelResponse = TrialFunnelCounts & { summary: string; sendsMigrationRequired?: boolean; warning?: string }
 
 type Show = 'all' | TrialState
 
@@ -43,42 +47,62 @@ function Used({ row }: { row: TrialView }) {
   )
 }
 
-/** The website steps come from tracked visits; they load on their own so a hiccup there never hides the list. */
-function useWebsiteFunnel(days: number, tick: Date | null) {
-  const [counts, setCounts] = useState<TrialFunnelCounts | null>(null)
-  const [failed, setFailed] = useState(false)
+/**
+ * The website steps come from tracked visits; they load on their own so a
+ * hiccup there never hides the list. Counts are cleared on every range or
+ * filter change, and only the newest request may update the page.
+ */
+function useWebsiteFunnel(days: number, buckets: VisitorBucket[], tick: Date | null) {
+  const [counts, setCounts] = useState<FunnelResponse | null>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [error, setError] = useState<string | null>(null)
+  const seq = useRef(0)
+  const key = buckets.join(',')
+  const lastKey = useRef('')
   useEffect(() => {
-    let active = true
+    const id = ++seq.current
+    const changed = lastKey.current !== `${days}|${key}`
+    lastKey.current = `${days}|${key}`
+    if (changed) {
+      setCounts(null)
+      setState('loading')
+    }
     ;(async () => {
       try {
         const { data } = await createSupabaseClient().auth.getSession()
         const token = data.session?.access_token
         if (!token) return
-        const res = await fetch(`/api/command/trial-funnel?days=${days}`, {
+        const res = await fetch(`/api/command/trial-funnel?days=${days}&kinds=${encodeURIComponent(key)}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store',
         })
         const body = await res.json().catch(() => null)
-        if (!active) return
+        if (id !== seq.current) return
         if (res.ok && body?.ok) {
-          setCounts(body as TrialFunnelCounts)
-          setFailed(false)
-        } else setFailed(true)
-      } catch {
-        if (active) setFailed(true)
+          setCounts(body as FunnelResponse)
+          setState('ready')
+          setError(null)
+        } else {
+          setState('failed')
+          setError(body?.error || `HTTP ${res.status}`)
+          if (changed) setCounts(null)
+        }
+      } catch (err) {
+        if (id !== seq.current) return
+        setState('failed')
+        setError(err instanceof Error ? err.message : 'Network error')
       }
     })()
-    return () => {
-      active = false
-    }
-  }, [days, tick])
-  return { counts, failed }
+  }, [days, key, tick])
+  return { counts, state, error }
 }
 
 export default function TrialsPage() {
   const { overview, view, loading, filters, openPerson, lastLoadedAt } = useCommand()
   const [show, setShow] = useState<Show>('all')
-  const { counts, failed } = useWebsiteFunnel(filters.days, lastLoadedAt)
+  const [buckets, setBuckets] = useVisitorBuckets()
+  const { counts, state: funnelState, error: funnelError } = useWebsiteFunnel(filters.days, buckets, lastLoadedAt)
+  const failed = funnelState === 'failed'
 
   const all = useMemo(
     () => (overview ? buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: filters.includeTeam }) : []),
@@ -103,11 +127,21 @@ export default function TrialsPage() {
   const everyone = summarizeTrials(all)
   const range = `Last ${filters.days} days`
   const hiddenTeam = (overview.trials?.length ?? 0) - all.length
+  const hiddenKinds = filters.includeTeam
+    ? {}
+    : buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: true }).reduce<Record<string, number>>((acc, row) => {
+        if (row.identity !== 'real') acc[row.identity] = (acc[row.identity] ?? 0) + 1
+        return acc
+      }, {})
 
   const steps: FunnelStep[] = [
     ...(counts
       ? [
-          { label: 'Saw the leagues page', count: counts.sawLeaguesPage, hint: 'Real visitors on modern-day-coach.com/leagues' },
+          {
+            label: 'Saw the leagues page or an emailed link',
+            count: counts.sawLeaguesPage,
+            hint: 'modern-day-coach.com/leagues, or any page reached from a ?o= link (travel emails land on the homepage)',
+          },
           { label: 'Tapped Start Free League Trial', count: counts.clickedTrial, hint: 'Left the website for the signup form' },
           { label: 'Opened the form', count: Math.max(counts.openedForm, summary.signedUp), hint: 'Started typing' },
         ]
@@ -129,6 +163,11 @@ export default function TrialsPage() {
 
   return (
     <div className="space-y-4">
+      {hiddenTeam > 0 ? (
+        <p className="text-xs text-[var(--cc-muted)]">
+          Real league directors only · {describeHidden(hiddenKinds)} {hiddenTeam === 1 ? 'signup' : 'signups'} hidden
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiTile label="Signed up" value={fmtInt(summary.signedUp)} compareLabel="" footnote={range} />
         <KpiTile label="Trials started" value={fmtInt(summary.started)} compareLabel="" footnote="Confirmed their email" />
@@ -146,9 +185,32 @@ export default function TrialsPage() {
           hint={`${range}. Bots are left out.`}
         >
           <FunnelBars steps={steps} />
-          {failed ? (
-            <p className="mt-3 text-xs text-[var(--cc-muted)]">Website visits could not be loaded, so the first three steps are missing.</p>
-          ) : null}
+          <div className="mt-4 space-y-2 border-t border-[var(--cc-line)] pt-3">
+            <VisitorFilter value={buckets} onChange={setBuckets} counts={counts?.sawByBucket} />
+            {funnelState === 'loading' ? (
+              <p className="text-xs text-[var(--cc-muted)]">Loading website visits for the last {filters.days} days…</p>
+            ) : null}
+            {failed ? (
+              <p className="text-xs text-[#fca5a5]">
+                <span aria-hidden>⚠ </span>Website visits could not be loaded ({funnelError}), so the first three steps are missing.
+              </p>
+            ) : null}
+            {counts ? (
+              <p className="text-xs text-[var(--cc-muted)]">
+                {counts.summary} saw the page. Counting: {buckets.map((b) => VISITOR_BUCKETS.find((x) => x.key === b)?.label.toLowerCase()).join(', ')}.
+                {counts.sawLeaguesPage > 0 ? (
+                  <>
+                    {' '}
+                    <span className="text-[var(--cc-text)]">{fmtInt(counts.sawUntracked)}</span> of {fmtInt(counts.sawLeaguesPage)} came without a
+                    league code (direct, search, or the Nov 23–27 plain-link emails), so they can&apos;t be tied to a league.
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {counts?.sendsMigrationRequired ? (
+              <p className="text-[11px] text-[var(--cc-faint)]">Email scanners are only spotted once the sends table exists (see the setup SQL).</p>
+            ) : null}
+          </div>
         </Card>
         <Card className="lg:col-span-2" title="Which links started trials" hint={`${range}. The code is the ?o= on the email link.`}>
           {counts && Object.keys(counts.startedByCode).length > 0 ? (
@@ -179,7 +241,7 @@ export default function TrialsPage() {
             <h2 className="text-[15px] font-semibold text-[var(--cc-text)]">League directors on a trial</h2>
             <p className="mt-0.5 text-xs text-[var(--cc-muted)]">
               Everyone who has asked for a trial, newest first.
-              {hiddenTeam > 0 ? ` ${hiddenTeam} of your own test signups hidden. Turn on Include team to see them.` : ''}
+              {hiddenTeam > 0 ? ` Hiding ${describeHidden(hiddenKinds)} ${hiddenTeam === 1 ? 'signup' : 'signups'}. Turn on Include team to see ${hiddenTeam === 1 ? 'it' : 'them'}.` : ''}
             </p>
           </div>
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:pb-0">
@@ -232,7 +294,10 @@ export default function TrialsPage() {
                         <div className="flex items-center gap-3">
                           <Avatar name={row.name || row.email} />
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-[var(--cc-text)]">{row.name || 'Name not given'}</p>
+                            <p className="truncate font-medium text-[var(--cc-text)]">
+                              {row.name || 'Name not given'}
+                              <IdentityBadge identity={row.identity} />
+                            </p>
                             <p className="truncate text-xs text-[var(--cc-muted)]">{row.email}</p>
                             {row.phone ? <p className="text-xs text-[var(--cc-faint)]">{row.phone}</p> : null}
                           </div>
@@ -273,7 +338,10 @@ export default function TrialsPage() {
                     <span className="flex items-center gap-3">
                       <Avatar name={row.name || row.email} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[var(--cc-text)]">{row.name || 'Name not given'}</span>
+                        <span className="block truncate text-sm font-medium text-[var(--cc-text)]">
+                        {row.name || 'Name not given'}
+                        <IdentityBadge identity={row.identity} />
+                      </span>
                         <span className="block truncate text-xs text-[var(--cc-muted)]">{row.email}</span>
                       </span>
                     </span>

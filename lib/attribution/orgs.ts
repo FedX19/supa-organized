@@ -1,4 +1,5 @@
 import type { AttributionEvent } from './types'
+import type { OrgSendSummary } from './sends'
 
 export type OrgType = 'little_league' | 'travel' | 'other'
 
@@ -27,6 +28,14 @@ export type OrgVisitRow = OutreachOrg & {
   trial_form_started: boolean
   trial_requested: string | null
   trial_activated: string | null
+  /** Emails sent to this org, from the send log. Zero until the sends SQL has run. */
+  sends_count: number
+  /** Sends whose link had no league code, so their visits can't be tied to this org. */
+  untracked_sends: number
+  first_sent: string | null
+  last_sent: string | null
+  steps: string[]
+  send_status: string | null
 }
 
 const CODE_RE = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -125,7 +134,11 @@ function inferredType(code: string): OrgType {
   return 'other'
 }
 
-export function aggregateOrgs(events: AttributionEvent[], registry: OutreachOrg[]): OrgVisitRow[] {
+export function aggregateOrgs(
+  events: AttributionEvent[],
+  registry: OutreachOrg[],
+  sends?: Map<string, OrgSendSummary>
+): OrgVisitRow[] {
   const byCode = new Map<string, OrgVisitRow>()
 
   const ensure = (code: string): OrgVisitRow => {
@@ -151,6 +164,12 @@ export function aggregateOrgs(events: AttributionEvent[], registry: OutreachOrg[
       trial_form_started: false,
       trial_requested: null,
       trial_activated: null,
+      sends_count: 0,
+      untracked_sends: 0,
+      first_sent: null,
+      last_sent: null,
+      steps: [],
+      send_status: null,
     }
     byCode.set(code, row)
     return row
@@ -167,6 +186,18 @@ export function aggregateOrgs(events: AttributionEvent[], registry: OutreachOrg[
     row.created_at = org.created_at
     row.in_registry = true
   }
+
+  // An org that was emailed but never registered still gets a row.
+  sends?.forEach((summary, code) => {
+    const row = ensure(code)
+    row.sends_count = summary.count
+    row.untracked_sends = summary.untracked
+    row.first_sent = summary.first_sent
+    row.last_sent = summary.last_sent
+    row.steps = summary.steps
+    row.send_status = summary.status
+    if (!row.batch_date && summary.first_sent) row.batch_date = summary.first_sent.slice(0, 10)
+  })
 
   const sessions = new Map<string, Set<string>>()
   const pages = new Map<string, Set<string>>()

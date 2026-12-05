@@ -1,5 +1,6 @@
 'use client'
 
+import { IDENTITY_LABEL, type IdentityKind } from '@/lib/identity'
 import { deltaPct, Metric, PersonStatus } from '@/lib/command/aggregate'
 import { KIND_LABEL, PersonKind, TOOL_BY_KEY, ToolKey } from '@/lib/command/types'
 
@@ -209,4 +210,23 @@ export function Segmented<T extends string | number>({
       ))}
     </div>
   )
+}
+
+/** Test, admin and internal accounts get a badge; real people get none. */
+export function IdentityBadge({ identity }: { identity?: IdentityKind | null }) {
+  if (!identity || identity === 'real') return null
+  return (
+    <span className="ml-2 inline-flex items-center rounded px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-[#fbb315] ring-1 ring-[#fbb315]/40">
+      {IDENTITY_LABEL[identity]}
+    </span>
+  )
+}
+
+/** "1 test and 2 internal" — for the line that says what is hidden. */
+export function describeHidden(counts: Partial<Record<IdentityKind, number>>): string {
+  const parts = (['test', 'admin', 'internal'] as const)
+    .filter((k) => (counts[k] ?? 0) > 0)
+    .map((k) => `${counts[k]} ${IDENTITY_LABEL[k].toLowerCase()}`)
+  if (parts.length <= 1) return parts.join('')
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
 }
