@@ -1,3 +1,4 @@
+import { forwardSecretMatches } from './forward-secret'
 import { createSupabaseAdminClient } from '@/lib/supabase'
 import { asnFromHeaders, classifyVisit } from './classify'
 import { normalizeCampaignCode, normalizeOrgCode } from './orgs'
@@ -211,7 +212,7 @@ export async function insertAttributionEvents(
   const admin = createSupabaseAdminClient()
   const headers = options?.headers
   const forwardSecret = process.env.MDC_TRACK_FORWARD_SECRET
-  const trustedForward = Boolean(forwardSecret && headers?.get('x-mdc-forward-secret') === forwardSecret)
+  const trustedForward = forwardSecretMatches(headers?.get('x-mdc-forward-secret'), forwardSecret)
   const edgeGeo = trustedForward ? {
     country: headers?.get('x-mdc-visitor-country') || undefined,
     region: headers?.get('x-mdc-visitor-region') || undefined,

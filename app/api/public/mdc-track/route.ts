@@ -1,3 +1,4 @@
+import { forwardSecretMatches } from '@/lib/attribution/forward-secret'
 import { NextRequest, NextResponse } from 'next/server'
 import {
   geoFromRequest,
@@ -55,10 +56,10 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const headers = corsHeaders(request.headers.get('origin'))
   try {
-    const forwardSecret = process.env.MDC_TRACK_FORWARD_SECRET
+    const forwardSecret = (process.env.MDC_TRACK_FORWARD_SECRET || '').trim()
     if (forwardSecret) {
       const got = request.headers.get('x-mdc-forward-secret')
-      if (got && got !== forwardSecret) {
+      if (got && !forwardSecretMatches(got, forwardSecret)) {
         return NextResponse.json({ ok: false, error: 'unauthorized' }, { status: 401, headers })
       }
     }
