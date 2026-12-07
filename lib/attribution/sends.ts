@@ -115,7 +115,17 @@ export function parseSend(input: SendInput, now = new Date()): { row: SendRow } 
   }
 }
 
+export interface SendLine {
+  step: string
+  campaign: string
+  sent_at: string
+  tracked: boolean
+  status: string | null
+}
+
 export interface OrgSendSummary {
+  /** Every email to this org, oldest first. */
+  list: SendLine[]
   count: number
   untracked: number
   first_sent: string | null
@@ -129,7 +139,8 @@ export function summarizeSends(sends: SendRecord[]): Map<string, OrgSendSummary>
   const out = new Map<string, OrgSendSummary>()
   const sorted = [...sends].sort((a, b) => (a.sent_at < b.sent_at ? -1 : 1))
   for (const s of sorted) {
-    const row = out.get(s.org_code) || { count: 0, untracked: 0, first_sent: null, last_sent: null, steps: [], status: null }
+    const row = out.get(s.org_code) || { list: [], count: 0, untracked: 0, first_sent: null, last_sent: null, steps: [], status: null }
+    row.list.push({ step: s.step, campaign: s.campaign || '', sent_at: s.sent_at, tracked: s.link_tracked, status: s.status ?? null })
     row.count += 1
     if (!s.link_tracked) row.untracked += 1
     row.first_sent = row.first_sent || s.sent_at

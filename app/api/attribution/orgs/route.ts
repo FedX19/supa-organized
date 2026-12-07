@@ -3,8 +3,9 @@ import {
   AttributionAuthError,
   requireAttributionAccess,
 } from '@/lib/attribution/auth'
+import { buildCampaignReport, campaignFactsFrom } from '@/lib/attribution/campaigns'
 import { forwardSecretMatches } from '@/lib/attribution/forward-secret'
-import { aggregateOrgs, codeForOrg, normalizeCampaignCode, normalizeOrgType, orgOutreachUrl } from '@/lib/attribution/orgs'
+import { aggregateOrgs, codeForOrg, orgCodeFromEvent, normalizeCampaignCode, normalizeOrgType, orgOutreachUrl } from '@/lib/attribution/orgs'
 import type { AttributionEvent } from '@/lib/attribution/types'
 import type { OutreachOrg } from '@/lib/attribution/orgs'
 import { loadSends, missingSendsTable, parseSend, summarizeSends, type SendRow } from '@/lib/attribution/sends'
@@ -140,6 +141,10 @@ export async function GET(request: NextRequest) {
       ...row,
       url: row.campaign ? orgOutreachUrl(row.code, row.campaign, row.path) : null,
     }))
+    const campaigns = buildCampaignReport(
+      sendsResult.sends,
+      kept.map((ev) => campaignFactsFrom(ev, orgCodeFromEvent(ev)))
+    )
     const emailed = rows.filter((r) => r.in_registry || r.sends_count > 0).length
     const visited = rows.filter((r) => r.visited).length
     const totalSends = sendsResult.sends.length
@@ -154,6 +159,7 @@ export async function GET(request: NextRequest) {
       emailed,
       visited,
       sends: { total: totalSends, untracked: untrackedSends },
+      campaigns,
       rows,
       ...(coded.capped ? { warning: 'More than 20,000 coded events; the oldest are not counted.' } : {}),
     })

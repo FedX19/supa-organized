@@ -1,5 +1,5 @@
 import type { AttributionEvent } from './types'
-import type { OrgSendSummary } from './sends'
+import type { OrgSendSummary, SendLine } from './sends'
 
 export type OrgType = 'little_league' | 'travel' | 'other'
 
@@ -36,6 +36,8 @@ export type OrgVisitRow = OutreachOrg & {
   last_sent: string | null
   steps: string[]
   send_status: string | null
+  /** Every email to this org, oldest first: step, campaign, time, tracked. */
+  send_list: SendLine[]
 }
 
 const CODE_RE = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -170,6 +172,7 @@ export function aggregateOrgs(
       last_sent: null,
       steps: [],
       send_status: null,
+      send_list: [],
     }
     byCode.set(code, row)
     return row
@@ -196,6 +199,7 @@ export function aggregateOrgs(
     row.last_sent = summary.last_sent
     row.steps = summary.steps
     row.send_status = summary.status
+    row.send_list = summary.list
     if (!row.batch_date && summary.first_sent) row.batch_date = summary.first_sent.slice(0, 10)
   })
 
@@ -245,8 +249,12 @@ export function aggregateOrgs(
     row.sessions = sess && sess.size > 0 ? sess.size : row.page_views
   })
 
+  // Leagues that visited first, then the most recently emailed, then by name.
   return Array.from(byCode.values()).sort((a, b) => {
     if (a.visited !== b.visited) return a.visited ? -1 : 1
+    const sentA = a.last_sent || ''
+    const sentB = b.last_sent || ''
+    if (sentA !== sentB) return sentA < sentB ? 1 : -1
     return a.name.localeCompare(b.name)
   })
 }
