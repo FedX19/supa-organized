@@ -9,6 +9,9 @@ import type { VisitorBucket } from '@/lib/attribution/visitor-kind'
 import { createSupabaseClient } from '@/lib/supabase'
 import { formatNumber } from '@/lib/attribution/format'
 import { ClientWhen } from '@/components/attribution/ClientWhen'
+import { EmailedCampaigns } from '@/components/attribution/EmailedCampaigns'
+import type { CampaignRow } from '@/lib/attribution/campaigns'
+import type { SendLine } from '@/lib/attribution/sends'
 
 type OrgRow = {
   code: string
@@ -36,6 +39,7 @@ type OrgRow = {
   last_sent?: string | null
   steps?: string[]
   send_status?: string | null
+  send_list?: SendLine[]
   url: string | null
 }
 
@@ -46,6 +50,7 @@ type OrgsResponse = {
   migrationRequired?: boolean
   sendsMigrationRequired?: boolean
   sends?: { total: number; untracked: number }
+  campaigns?: CampaignRow[]
   warning?: string
   error?: string
 }
@@ -210,6 +215,8 @@ export default function AttributionOrgsPage() {
           tone="emerald"
         />
       </div>
+      <EmailedCampaigns rows={meta.campaigns} loading={loading} />
+      <h3 className="font-semibold text-white mb-2">Every league</h3>
       <div className="mb-3 flex flex-wrap gap-2">
         {chips.map((chip) => (
           <button
@@ -233,8 +240,8 @@ export default function AttributionOrgsPage() {
               <th className="px-4 py-3 font-medium">Org</th>
               <th className="px-3 py-3 font-medium">Type</th>
               <th className="px-3 py-3 font-medium">Emails</th>
-              <th className="px-3 py-3 font-medium">First</th>
-              <th className="px-3 py-3 font-medium">Last</th>
+              <th className="px-3 py-3 font-medium">First visit</th>
+              <th className="px-3 py-3 font-medium">Last visit</th>
               <th className="px-3 py-3 text-right font-medium">Sessions</th>
               <th className="px-3 py-3 font-medium">Pages</th>
               <th className="px-3 py-3 font-medium">Signup</th>
@@ -268,30 +275,36 @@ export default function AttributionOrgsPage() {
                 </td>
                 <td className="px-3 py-3 text-slate-300">{TYPE_LABEL[row.org_type]}</td>
                 <td className="px-3 py-3 text-slate-400">
-                  {row.sends_count ? (
-                    <>
-                      <div className="text-slate-200">
-                        {row.sends_count} {row.sends_count === 1 ? 'email' : 'emails'}
-                        {row.steps?.length ? <span className="text-slate-500"> · {row.steps.join(', ')}</span> : null}
-                      </div>
-                      {row.last_sent ? (
-                        <div className="text-[11px] text-slate-500">
-                          Last <ClientWhen iso={row.last_sent} mode="when" />
-                        </div>
-                      ) : null}
-                      {row.untracked_sends ? (
-                        <div className="text-[11px] text-amber-200/90">
-                          {row.untracked_sends === row.sends_count ? 'Plain link, not tracked' : `${row.untracked_sends} with a plain link`}
-                        </div>
-                      ) : null}
-                      {row.send_status ? (
-                        <div className="text-[11px] text-slate-300">{STATUS_LABEL[row.send_status] ?? row.send_status}</div>
-                      ) : null}
-                    </>
+                  {row.send_list && row.send_list.length ? (
+                    <ul className="space-y-1.5">
+                      {row.send_list.map((send) => (
+                        <li key={`${send.campaign}-${send.step}-${send.sent_at}`}>
+                          <div className="text-slate-200">
+                            {send.step}
+                            <span className="text-slate-500">
+                              {' · '}
+                              <ClientWhen iso={send.sent_at} mode="when" />
+                            </span>
+                          </div>
+                          <div className="text-[11px]">
+                            {send.campaign ? (
+                              <code className="text-slate-400">{send.campaign}</code>
+                            ) : (
+                              <span className="text-amber-200/90">Plain link, not tracked</span>
+                            )}
+                            {send.status ? (
+                              <span className="text-slate-300"> · {STATUS_LABEL[send.status] ?? send.status}</span>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
-                    <div>{row.batch_date || '—'}</div>
+                    <>
+                      <div>{row.batch_date || '—'}</div>
+                      <div className="text-[11px] text-slate-500">{row.campaign || ''}</div>
+                    </>
                   )}
-                  <div className="text-[11px] text-slate-500">{row.campaign || ''}</div>
                 </td>
                 <td className="px-3 py-3 text-slate-300">
                   {row.first_visit ? <ClientWhen iso={row.first_visit} mode="when" /> : '—'}

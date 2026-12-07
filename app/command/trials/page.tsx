@@ -14,6 +14,7 @@ import {
 } from '@/lib/command/trials'
 import type { TrialFunnelCounts } from '@/lib/command/trial-funnel'
 import { createSupabaseClient } from '@/lib/supabase'
+import { useEmailedCampaigns } from '@/components/attribution/EmailedCampaigns'
 
 type FunnelResponse = TrialFunnelCounts & { summary: string; sendsMigrationRequired?: boolean; warning?: string }
 
@@ -101,6 +102,7 @@ export default function TrialsPage() {
   const { overview, view, loading, filters, openPerson, lastLoadedAt } = useCommand()
   const [show, setShow] = useState<Show>('all')
   const [buckets, setBuckets] = useVisitorBuckets()
+  const emailed = useEmailedCampaigns()
   const { counts, state: funnelState, error: funnelError } = useWebsiteFunnel(filters.days, buckets, lastLoadedAt)
   const failed = funnelState === 'failed'
 
@@ -160,9 +162,39 @@ export default function TrialsPage() {
     { key: 'paying', label: 'Paying', count: everyone.paying },
   ]
   const rows = show === 'all' ? all : all.filter((row) => row.state === show)
+  const offers = (emailed.rows || []).filter((r) => r.trial_offer)
+  const offerEmails = offers.reduce((n, r) => n + r.emailed, 0)
+  const offerLeagues = new Set(offers.flatMap((r) => r.orgs)).size
+  const offerTrials = offers.reduce((n, r) => n + r.trials, 0)
+  const latestOffer = offers[0]
 
   return (
     <div className="space-y-4">
+      <div className="rounded-xl border border-[var(--cc-line)] bg-[var(--cc-surface)] px-4 py-3 text-sm">
+        <p className="text-[var(--cc-text)]">
+          This page counts league directors who <span className="font-semibold">started</span> a trial, not the emails
+          offering one.
+        </p>
+        <p className="mt-1 text-xs text-[var(--cc-muted)]">
+          {emailed.loading && !emailed.rows ? (
+            'Loading the emails you sent…'
+          ) : emailed.error ? (
+            `Couldn't load the emails you sent (${emailed.error}).`
+          ) : offerEmails > 0 ? (
+            <>
+              Free trial emails sent: <span className="cc-num text-[var(--cc-text)]">{fmtInt(offerEmails)}</span> to{' '}
+              {fmtInt(offerLeagues)} leagues in {fmtInt(offers.length)} batches
+              {latestOffer ? `, latest ${latestOffer.step} (${latestOffer.campaign || 'plain link'})` : ''} ·{' '}
+              <span className="cc-num text-[var(--cc-text)]">{fmtInt(offerTrials)}</span> trials started from them.
+            </>
+          ) : (
+            'No free trial emails logged yet.'
+          )}{' '}
+          <Link href="/attribution/orgs" className="underline hover:text-[var(--cc-text)]">
+            See every email and league
+          </Link>
+        </p>
+      </div>
       {hiddenTeam > 0 ? (
         <p className="text-xs text-[var(--cc-muted)]">
           Real league directors only · {describeHidden(hiddenKinds)} {hiddenTeam === 1 ? 'signup' : 'signups'} hidden

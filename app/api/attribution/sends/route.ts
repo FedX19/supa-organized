@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { AttributionAuthError, requireAttributionAccess } from '@/lib/attribution/auth'
 import { forwardSecretMatches } from '@/lib/attribution/forward-secret'
 import { normalizeOrgType } from '@/lib/attribution/orgs'
+import { buildCampaignReport } from '@/lib/attribution/campaigns'
 import { missingSendsTable, parseSend, type SendInput, type SendRow } from '@/lib/attribution/sends'
 import { createSupabaseAdminClient } from '@/lib/supabase'
 
@@ -34,6 +35,76 @@ async function workspaceFor(request: NextRequest): Promise<string> {
   }
   const access = await requireAttributionAccess(request)
   return access.workspaceId
+}
+
+const READ_COLUMNS = 'org_code, campaign, step, sent_at, sender, link_tracked, landing_path, status, notes, source, created_at'
+
+function parseDate(value: string | null): string | null {
+  if (!value) return null
+  const t = new Date(value)
+  return Number.isNaN(t.getTime()) ? null : t.toISOString()
+}
+
+/**
+ * Read the send log back (same auth as POST). Filters, all optional:
+ *   ?campaign=ll-2026-12-01-e2   ?step=E2 (visual v7)   ?org_code=ll-...
+ *   ?since=2026-12-06   ?until=2026-12-07   ?limit=1000 (max 5000)
+ * Returns { sends, batches }: batches roll the matching sends up by campaign
+ * and step. Visits are not counted here; the Orgs page shows those.
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const workspaceId = await workspaceFor(request)
+    const q = request.nextUrl.searchParams
+    const limit = Math.min(Math.max(Number(q.get('limit')) || 1000, 1), 5000)
+    const admin = createSupabaseAdminClient()
+    let query = admin
+      .from('attribution_sends')
+      .select(READ_COLUMNS)
+      .eq('workspace_id', workspaceId)
+      .order('sent_at', { ascending: false })
+      .limit(limit)
+    const campaign = q.get('campaign')
+    if (campaign !== null) query = query.eq('campaign', campaign.trim().toLowerCase())
+    const step = q.get('step')
+    if (step) query = query.eq('step', step.trim())
+    const org = q.get('org_code')
+    if (org) query = query.eq('org_code', org.trim().toLowerCase())
+    const since = parseDate(q.get('since'))
+    if (since) query = query.gte('sent_at', since)
+    const until = parseDate(q.get('until'))
+    if (until) query = query.lt('sent_at', until)
+
+    const { data, error } = await query
+    if (error) {
+      if (missingSendsTable(error.message)) {
+        return NextResponse.json({ ok: false, migrationRequired: true, error: `Run ${MIGRATION} first` }, { status: 503 })
+      }
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
+    }
+    const sends = (data || []) as Array<{
+      org_code: string
+      campaign: string
+      step: string
+      sent_at: string
+      sender: string | null
+      link_tracked: boolean
+      landing_path: string | null
+      status: string | null
+    }>
+    const batches = buildCampaignReport(sends, []).map(
+      ({ key: _key, visited: _v, clicked: _c, trials: _t, ...batch }) => batch
+    )
+    return NextResponse.json(
+      { ok: true, count: sends.length, truncated: sends.length === limit, sends, batches },
+      { headers: { 'Cache-Control': 'no-store' } }
+    )
+  } catch (err) {
+    if (err instanceof AttributionAuthError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: err.status })
+    }
+    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'error' }, { status: 500 })
+  }
 }
 
 export async function POST(request: NextRequest) {
