@@ -19,7 +19,8 @@ export interface SendRecord {
 
 export const SEND_COLUMNS = 'org_code, campaign, step, sent_at, sender, link_tracked, landing_path, status'
 
-export const SEND_STATUSES = ['bounced', 'auto_reply', 'replied'] as const
+// Same values as send-status.ts (kept literal so the tests run without a build step).
+export const SEND_STATUSES = ['auto_reply', 'bounced', 'replied', 'opted_out'] as const
 export type SendStatus = (typeof SEND_STATUSES)[number]
 
 export function missingSendsTable(message: string): boolean {
@@ -146,7 +147,10 @@ export function summarizeSends(sends: SendRecord[]): Map<string, OrgSendSummary>
     row.first_sent = row.first_sent || s.sent_at
     row.last_sent = s.sent_at
     if (!row.steps.includes(s.step)) row.steps.push(s.step)
-    if (s.status) row.status = s.status
+    // Keep the furthest-along answer across this org's emails.
+    if (s.status && SEND_STATUSES.indexOf(s.status as SendStatus) > SEND_STATUSES.indexOf((row.status ?? '') as SendStatus)) {
+      row.status = s.status
+    }
     out.set(s.org_code, row)
   }
   return out

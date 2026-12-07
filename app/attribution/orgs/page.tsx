@@ -59,6 +59,7 @@ const STATUS_LABEL: Record<string, string> = {
   bounced: 'Bounced',
   auto_reply: 'Auto-reply',
   replied: 'Replied',
+  opted_out: 'Opted out',
 }
 
 type Filter = 'all' | 'little_league' | 'travel' | 'visited' | 'waiting'
