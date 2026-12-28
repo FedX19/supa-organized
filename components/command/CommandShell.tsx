@@ -13,6 +13,7 @@ const VIEW_BY_PATH: Record<string, string> = {
   '/command': 'overview',
   '/command/people': 'people',
   '/command/trials': 'trials',
+  '/command/arcade': 'arcade',
   '/command/tools': 'tools',
   '/command/revenue': 'revenue',
   '/command/live': 'live',

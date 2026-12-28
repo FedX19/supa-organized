@@ -15,7 +15,7 @@ const gameSpecs: Record<string, GameSpec[]> = {
     { table: 'arcade_adult_practice', time: 'created_at', actor: 'profile_id' },
     { table: 'arcade_adult_ranked', time: 'completed_at', actor: 'profile_id', completed: true },
   ],
-  fundy: [{ table: 'fundy_rounds', time: 'completed_at', actor: 'played_by_profile_id', completed: true }],
+  fundy: [{ table: 'fundy_activity', time: 'created_at', actor: 'profile_id', completed: true }, { table: 'fundy_rounds', time: 'completed_at', actor: 'played_by_profile_id', completed: true }],
 }
 
 async function gameSummary(client: Awaited<ReturnType<typeof getCustomerClient>>, specs: GameSpec[], since: string) {

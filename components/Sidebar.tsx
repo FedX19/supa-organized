@@ -35,6 +35,7 @@ interface NavItem {
 const ICON = {
   grid: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   people: 'M17 20h5v-2a4 4 0 00-5-3.87M9 20H2v-2a4 4 0 015-3.87m6-5.13a4 4 0 11-8 0 4 4 0 018 0zm6 2a3 3 0 11-6 0 3 3 0 016 0z',
+  play: 'M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
   list: 'M4 6h16M4 12h10M4 18h13',
   money: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V6m0 12v-2m9-4a9 9 0 11-18 0 9 9 0 0118 0z',
   bolt: 'M13 10V3L4 14h7v7l9-11h-7z',
@@ -59,6 +60,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { product: 'command', view: 'overview', name: 'Overview', href: '/command', icon: ICON.grid },
       { product: 'command', view: 'people', name: 'People', href: '/command/people', icon: ICON.people },
       { product: 'command', view: 'trials', name: 'League trials', href: '/command/trials', icon: ICON.clock },
+      { product: 'command', view: 'arcade', name: 'Arcade', href: '/command/arcade', icon: ICON.play },
       { product: 'command', view: 'tools', name: 'Tools', href: '/command/tools', icon: ICON.list },
       { product: 'command', view: 'revenue', name: 'Revenue', href: '/command/revenue', icon: ICON.money },
       { product: 'command', view: 'live', name: 'Live', href: '/command/live', icon: ICON.bolt, live: true },

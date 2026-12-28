@@ -2,7 +2,8 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/metrics/fetch-all'
 import { resolveIdentityGraph } from '@/lib/metrics/identity'
 import { classifyIdentity, mergeIdentity, rulesFromEnv, type IdentityKind } from '../identity'
-import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
+import { dropDoubleRounds, fundyAction, fundyDetail, OLD_ROUND } from './arcade'
+import type { ActivityEvent, ArcadeData, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
 
 /**
  * Builds the "who did what" stream from the real saved records in UniteHQ.
@@ -77,8 +78,13 @@ const SOURCES: Source[] = [
 
   // ── Fundy Ball ──────────────────────────────────────────────────────────
   {
+    // Every finished round, for everyone who plays (since 2026-12-27).
+    table: 'fundy_activity', tool: 'fundy', profile: ['profile_id'], ts: 'created_at',
+    action: (r) => fundyAction(r.game), extra: ['game', 'detail'], detail: (r) => fundyDetail(r.game, r.detail),
+  },
+  {
     table: 'fundy_rounds', tool: 'fundy', profile: ['played_by_profile_id', 'profile_id'], ts: 'created_at', tsPrefer: 'completed_at',
-    action: 'Played a Fundy Ball round', extra: ['play_count'],
+    action: OLD_ROUND, extra: ['play_count'],
     detail: (r) => (str(r.play_count) ? `${str(r.play_count)} plays` : undefined),
   },
 
@@ -283,6 +289,33 @@ async function collectTrials(client: SupabaseClient): Promise<TrialRow[]> {
   })
 }
 
+/** FundyBall teams and the automatic error reports. Read-only; no player names, no reporter ids. */
+async function collectArcade(client: SupabaseClient, sinceIso: string): Promise<ArcadeData> {
+  const [teams, members, reports] = await Promise.all([
+    fetchAll<Row>(client, 'fundy_teams', { columns: 'id, name, coach_profile_id, created_at', orderBy: 'created_at', filter: (q) => q.is('closed_at', null) }),
+    fetchAll<Row>(client, 'fundy_team_members', { columns: 'id, team_id', orderBy: 'id', filter: (q) => q.is('left_at', null) }),
+    fetchAll<Row>(client, 'motion_reports', {
+      columns: 'id, app, message, activity, app_build, device_model, status, occurrences, created_at, last_seen_at',
+      orderBy: 'created_at',
+      filter: (q) => q.in('app', ['md_arcade', 'unitehq_web']).eq('source', 'auto').gte('last_seen_at', sinceIso),
+    }),
+  ])
+  const count = new Map<string, number>()
+  for (const m of members.rows) count.set(String(m.team_id), (count.get(String(m.team_id)) ?? 0) + 1)
+  return {
+    problems: [teams.error || members.error ? 'teams' : '', reports.error ? 'errors' : ''].filter(Boolean),
+    teams: teams.rows.map((t) => ({
+      id: String(t.id), name: str(t.name) ?? 'Team', coachId: String(t.coach_profile_id),
+      createdAt: String(t.created_at), members: count.get(String(t.id)) ?? 0,
+    })),
+    issues: reports.rows.map((r) => ({
+      id: String(r.id), app: String(r.app), message: str(r.message) ?? 'No message', activity: str(r.activity) ?? null,
+      build: str(r.app_build) ?? null, device: str(r.device_model) ?? null, status: str(r.status) ?? 'new',
+      count: Number(r.occurrences) || 1, firstSeenAt: String(r.created_at), lastSeenAt: str(r.last_seen_at) ?? String(r.created_at),
+    })),
+  }
+}
+
 export async function collectOverview(
   client: SupabaseClient,
   options: { windowDays: number; now?: Date }
@@ -290,7 +323,8 @@ export async function collectOverview(
   const now = options.now ?? new Date()
   const sinceIso = new Date(now.getTime() - options.windowDays * 864e5).toISOString()
 
-  const [trials, graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+  const [arcade, trials, graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+    collectArcade(client, sinceIso).catch((): ArcadeData => ({ teams: [], issues: [], problems: ['teams', 'errors'] })),
     collectTrials(client).catch(() => [] as TrialRow[]),
     resolveIdentityGraph(client),
     fetchIdSet(client, 'platform_admins', 'user_id'),
@@ -333,7 +367,7 @@ export async function collectOverview(
   })
 
   const all = [activity, ...sourceResults]
-  const events = all.flatMap((r) => r.events).sort((a, b) => (a.t < b.t ? 1 : -1))
+  const events = dropDoubleRounds(all.flatMap((r) => r.events)).sort((a, b) => (a.t < b.t ? 1 : -1))
   const sources = all.map((r) => r.health)
 
   const warnings = [...graph.warnings]
@@ -354,5 +388,6 @@ export async function collectOverview(
     sources,
     warnings,
     trials,
+    arcade,
   }
 }
