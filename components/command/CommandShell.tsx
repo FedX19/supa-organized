@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AppFrame } from '@/components/Sidebar'
-import { timeAgo } from '@/lib/command/aggregate'
+import { rangeOf, timeAgo } from '@/lib/command/aggregate'
 import { useCommand } from './CommandProvider'
 import { PersonDrawer } from './PersonDrawer'
 import { Segmented } from './ui'
@@ -21,6 +21,28 @@ const VIEW_BY_PATH: Record<string, string> = {
   '/command/revenue': 'revenue',
   '/command/live': 'live',
 }
+
+/** ‹ Sun, Dec 27 › : step through single days. */
+function DayStepper() {
+  const { filters, setDayBack } = useCommand()
+  const back = filters.dayBack ?? 0
+  const day = rangeOf(filters, new Date()).start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  const arrow = 'grid h-11 w-11 place-items-center rounded-lg text-lg text-[var(--cc-muted)] ring-1 ring-[var(--cc-line)] hover:text-[var(--cc-text)] disabled:opacity-30'
+  return (
+    <div className="mb-4 flex items-center justify-between gap-3 sm:justify-start">
+      <button type="button" className={arrow} onClick={() => setDayBack(back + 1)} disabled={back >= 89} aria-label="Day before">‹</button>
+      <p className="min-w-[13rem] text-center" aria-live="polite">
+        <span className="block text-sm font-semibold">{day}</span>
+        <span className="block text-xs text-[var(--cc-muted)]">{back === 0 ? 'Today so far' : back === 1 ? 'Yesterday' : `${back} days ago`}</span>
+      </p>
+      <button type="button" className={arrow} onClick={() => setDayBack(back - 1)} disabled={back === 0} aria-label="Day after">›</button>
+      {back > 0 ? <button type="button" onClick={() => setDayBack(0)} className="h-11 px-2 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">Today</button> : null}
+    </div>
+  )
+}
+
+/** Pages where the date range changes nothing. */
+const NO_RANGE = new Set(['/command/more', '/command/live'])
 
 export function CommandShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -60,6 +82,7 @@ export function CommandShell({ children }: { children: React.ReactNode }) {
               value={cc.filters.days}
               onChange={cc.setDays}
               options={[
+                { value: 1, label: 'Day' },
                 { value: 7, label: '7 days' },
                 { value: 30, label: '30 days' },
                 { value: 90, label: '90 days' },
@@ -107,6 +130,7 @@ export function CommandShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </p>
               ) : null}
+              {cc.filters.days === 1 && !NO_RANGE.has(pathname ?? '') ? <DayStepper /> : null}
               {children}
             </>
           )}

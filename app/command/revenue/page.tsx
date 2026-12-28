@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useCommand } from '@/components/command/CommandProvider'
 import { RevenueBars } from '@/components/command/charts'
 import { Card, Empty, KpiTile, Segmented, Skeleton, Sparkline } from '@/components/command/ui'
-import { fmtInt, fmtMoney, Grain, PeriodKey, PeriodTotal, revenueSummary, SourceTotal } from '@/lib/command/aggregate'
+import { fmtInt, fmtMoney, Grain, PeriodKey, PeriodTotal, revenueSummary, SourceTotal, rangeText, compareText } from '@/lib/command/aggregate'
 import type { OutstandingInvoice, SubscriptionRow } from '@/lib/command/types'
 import { SOURCE_BY_KEY } from '@/lib/command/revenue-sources'
 
@@ -384,10 +384,10 @@ export default function RevenuePage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile label="Monthly recurring" value={fmtMoney(k.mrrCents ?? 0)} compareLabel="" footnote={`${fmtInt(k.activeSubs ?? 0)} active subscriptions`} />
-        <KpiTile label={`New subscriptions · ${filters.days}d`} value={fmtInt(p.newSubs.length)} compareLabel="" footnote={`${fmtInt(p.canceled.length)} canceled`} />
-        <KpiTile label={`Failed payments · ${filters.days}d`} value={fmtInt(p.failed)} compareLabel="" footnote={p.refundedCents ? `${fmtMoney(p.refundedCents)} refunded` : 'No refunds'} />
+        <KpiTile label={`New subscriptions · ${rangeText(filters)}`} value={fmtInt(p.newSubs.length)} compareLabel="" footnote={`${fmtInt(p.canceled.length)} canceled`} />
+        <KpiTile label={`Failed payments · ${rangeText(filters)}`} value={fmtInt(p.failed)} compareLabel="" footnote={p.refundedCents ? `${fmtMoney(p.refundedCents)} refunded` : 'No refunds'} />
         {k.revenue ? (
-          <KpiTile label={`Collected · last ${filters.days} days`} value={fmtMoney(k.revenue.value)} metric={k.revenue} compareLabel={`previous ${filters.days} days`} color="#0aac23" />
+          <KpiTile label={`Collected · ${rangeText(filters)}`} value={fmtMoney(k.revenue.value)} metric={k.revenue} compareLabel={compareText(filters)} color="#0aac23" />
         ) : null}
       </div>
 
@@ -408,7 +408,7 @@ export default function RevenuePage() {
         </Card>
       </div>
 
-      <Card title="Payments" hint={`${fmtInt(p.inRange.length)} in the last ${filters.days} days`} pad={false}>
+      <Card title="Payments" hint={`${fmtInt(p.inRange.length)} ${filters.days === 1 ? '' : 'in the '}${rangeText(filters)}`} pad={false}>
         {p.inRange.length === 0 ? (
           <Empty title="No payments in this range" />
         ) : (

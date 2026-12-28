@@ -81,7 +81,7 @@ export function buildArcade(
   }).sort((a, b) => b.rounds - a.rounds)
 
   const teams = (input.arcade?.teams ?? []).map((t) => ({ ...t, hidden: hidden.has(t.coachId) })).filter((t) => !t.hidden)
-  const issues = (input.arcade?.issues ?? []).filter((i) => inRange(i.lastSeenAt))
+  const issues = (input.arcade?.issues ?? []).filter((i) => Date.parse(i.lastSeenAt) >= from && Date.parse(i.firstSeenAt) <= to)
     .sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)) || b.count - a.count)
   return {
     newAccounts: {

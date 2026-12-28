@@ -56,7 +56,7 @@ export function Delta({ metric, label }: { metric: Metric; label: string }) {
   const pct = deltaPct(metric)
   if (metric.prev === null) return <span className="text-xs text-[var(--cc-faint)]">{label}</span>
   if (pct === null) {
-    return <span className="text-xs text-[var(--cc-muted)]">New · none in the {label}</span>
+    return <span className="text-xs text-[var(--cc-muted)]">{/^(the|yesterday)/.test(label) ? `None ${label}` : `New · none in the ${label}`}</span>
   }
   const up = pct > 0
   const flat = pct === 0
@@ -70,7 +70,7 @@ export function Delta({ metric, label }: { metric: Metric; label: string }) {
         }}
       >
         <span aria-hidden>{flat ? '→' : up ? '↑' : '↓'}</span>
-        {Math.abs(pct)}%
+        {pct >= 1000 ? `${Math.round(metric.value / metric.prev)}×` : `${Math.abs(pct)}%`}
       </span>
       vs {label}
     </span>

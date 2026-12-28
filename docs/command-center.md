@@ -14,6 +14,10 @@ The menu has five pages; every older page is on **Other reports** (`/command/mor
 | People | `/command/people` | Every account, searchable; tap one for their full timeline |
 | Revenue | `/command/revenue` | Stripe charges, MRR, new / at-risk / canceled subscriptions |
 
+The range can be one day (step back up to 89 days; drawn by the hour, and today is compared with yesterday up to the same time) or the last 7, 30 or 90 days.
+
+**What moved growth** (`lib/command/pushes.ts`): each tagged link, on the day it first brought someone, and each written note (`growth_notes`, Press Box's own database, migration `20261228170000`). A push is judged on its day and the next against the middle day of the 14 before it. Organic = a saved source but no tagged link.
+
 Rules live in `lib/command/growth.ts`. "Came back" is any use on a later day than sign-up; people who joined today are left out until tomorrow. App use comes from UniteHQ `app_use_days`; the source of an account from its `signup_from` / `signup_campaign`.
 
 ## Where the data comes from

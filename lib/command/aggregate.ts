@@ -1,14 +1,14 @@
 import {
-  ActivityEvent,
-  OverviewPayload,
-  Payment,
-  PaymentsPayload,
-  Person,
-  SubscriptionRow,
+  type ActivityEvent,
+  type OverviewPayload,
+  type Payment,
+  type PaymentsPayload,
+  type Person,
+  type SubscriptionRow,
   TOOLS,
-  ToolKey,
-} from './types'
-import { REVENUE_SOURCES, SourceKey } from './revenue-sources'
+  type ToolKey,
+} from './types.ts'
+import { REVENUE_SOURCES, type SourceKey } from './revenue-sources.ts'
 
 /**
  * Pure aggregation for the Command Center. Runs in the browser so changing the
@@ -16,10 +16,12 @@ import { REVENUE_SOURCES, SourceKey } from './revenue-sources'
  * local calendar day (what "today" means to the person looking).
  */
 
-export type RangeDays = 7 | 30 | 90
+export type RangeDays = 1 | 7 | 30 | 90
 
 export interface Filters {
   days: RangeDays
+  /** With days = 1: which day, counted back from today. 0 = today. */
+  dayBack?: number
   /** Include platform admins and flagged test accounts. */
   includeTeam: boolean
 }
@@ -137,6 +139,29 @@ function later(a: string | null, b: string | null): string | null {
   return a > b ? a : b
 }
 
+/** The days a filter covers, in the viewer's own time zone. `end` is now, or the last moment of a past day. */
+export function rangeOf(filters: Pick<Filters, 'days' | 'dayBack'>, now: Date): { start: Date; end: Date } {
+  const back = filters.days === 1 ? Math.max(0, filters.dayBack ?? 0) : 0
+  const at = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n)
+  if (back > 0) return { start: at(-back), end: new Date(at(1 - back).getTime() - 1) }
+  return { start: at(1 - filters.days), end: now }
+}
+
+/** "today", "yesterday", "Sat, Dec 26" or "last 7 days". */
+export function rangeText(filters: Pick<Filters, 'days' | 'dayBack'>, now: Date = new Date()): string {
+  if (filters.days !== 1) return `last ${filters.days} days`
+  const back = filters.dayBack ?? 0
+  if (back === 0) return 'today'
+  if (back === 1) return 'yesterday'
+  return rangeOf(filters, now).start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+/** What the range is compared with. Today is only fair against yesterday up to the same time. */
+export function compareText(filters: Pick<Filters, 'days' | 'dayBack'>): string {
+  if (filters.days !== 1) return `previous ${filters.days} days`
+  return filters.dayBack ? 'the day before' : 'yesterday by this time'
+}
+
 export function buildView(
   overview: OverviewPayload,
   payments: PaymentsPayload | null,
@@ -144,13 +169,18 @@ export function buildView(
   now: Date = new Date()
 ): View {
   const { days, includeTeam } = filters
-  // Range = the last N calendar days including today.
-  const rangeEnd = now
-  const rangeStart = new Date(startOfDay(now).getTime() - (days - 1) * DAY_MS)
-  const prevStart = new Date(rangeStart.getTime() - days * DAY_MS)
+  // Range = the last N calendar days including today, or one chosen day.
+  const { start: rangeStart, end: rangeEnd } = rangeOf(filters, now)
+  const prevStart = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() - days)
+  const oneDay = days === 1
+  const slots = oneDay ? 24 : days
+  // One day is drawn hour by hour, so every chart below keeps working.
+  const slotKey = (d: Date) => (oneDay ? String(d.getHours()) : dayKey(d))
   const startMs = rangeStart.getTime()
   const prevMs = prevStart.getTime()
   const endMs = rangeEnd.getTime()
+  // An unfinished day is compared with the same stretch of the day before.
+  const prevEndMs = oneDay && rangeEnd.getTime() === now.getTime() ? prevMs + (endMs - startMs) : startMs - 1
 
   const byId = new Map(overview.people.map((p) => [p.id, p]))
   const visible = (p: Person | undefined) => Boolean(p) && (includeTeam || !p!.internal)
@@ -159,13 +189,15 @@ export function buildView(
   // ── Day scaffold ──────────────────────────────────────────────────────
   const dayPoints: DayPoint[] = []
   const dayIndex = new Map<string, number>()
-  for (let i = 0; i < days; i++) {
-    const d = new Date(startMs + i * DAY_MS)
-    const key = dayKey(d)
+  for (let i = 0; i < slots; i++) {
+    const d = oneDay
+      ? new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate(), i)
+      : new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + i)
+    const key = oneDay ? String(i) : dayKey(d)
     dayIndex.set(key, i)
     dayPoints.push({
       day: key,
-      label: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      label: oneDay ? `${i % 12 || 12} ${i < 12 ? 'AM' : 'PM'}` : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
       active: 0,
       signups: 0,
       actions: 0,
@@ -190,7 +222,7 @@ export function buildView(
   >(
     TOOLS.map((t) => [
       t.key,
-      { actions: 0, prev: 0, users: new Map(), lastAt: null, spark: Array<number>(days).fill(0), acts: new Map() },
+      { actions: 0, prev: 0, users: new Map(), lastAt: null, spark: Array<number>(slots).fill(0), acts: new Map() },
     ])
   )
   const feed: FeedItem[] = []
@@ -208,6 +240,7 @@ export function buildView(
     if (!tool) continue
 
     if (ms < startMs) {
+      if (ms > prevEndMs) continue
       prevActions++
       tool.prev++
       activePrev.add(person.id)
@@ -217,7 +250,7 @@ export function buildView(
     actions++
     activeNow.add(person.id)
     const d = new Date(ms)
-    const idx = dayIndex.get(dayKey(d))
+    const idx = dayIndex.get(slotKey(d))
     if (idx !== undefined) {
       dayPoints[idx].actions++
       dayPoints[idx].byTool[ev.tool]++
@@ -252,8 +285,8 @@ export function buildView(
   let signups = 0
   let prevSignups = 0
   let neverSignedIn = 0
-  const signupSpark = Array<number>(days).fill(0)
-  const signInSpark = Array<number>(days).fill(0)
+  const signupSpark = Array<number>(slots).fill(0)
+  const signInSpark = Array<number>(slots).fill(0)
 
   for (const p of people) {
     if (!p.lastSignInAt) neverSignedIn++
@@ -262,12 +295,12 @@ export function buildView(
       if (ms >= startMs && ms <= endMs) {
         signedIn++
         activeNow.add(p.id)
-        const idx = dayIndex.get(dayKey(new Date(ms)))
+        const idx = dayIndex.get(slotKey(new Date(ms)))
         if (idx !== undefined) {
           activeByDay[idx].add(p.id)
           signInSpark[idx]++
         }
-      } else if (ms >= prevMs && ms < startMs) {
+      } else if (ms >= prevMs && ms <= prevEndMs) {
         activePrev.add(p.id)
       }
     }
@@ -275,12 +308,12 @@ export function buildView(
       const ms = Date.parse(p.signedUpAt)
       if (ms >= startMs && ms <= endMs) {
         signups++
-        const idx = dayIndex.get(dayKey(new Date(ms)))
+        const idx = dayIndex.get(slotKey(new Date(ms)))
         if (idx !== undefined) {
           dayPoints[idx].signups++
           signupSpark[idx]++
         }
-      } else if (ms >= prevMs && ms < startMs) prevSignups++
+      } else if (ms >= prevMs && ms <= prevEndMs) prevSignups++
     }
   }
   dayPoints.forEach((d, i) => (d.active = activeByDay[i].size))
@@ -308,11 +341,11 @@ export function buildView(
       else {
         paidCents += net
         refundedCents += pay.refundedCents
-        const idx = dayIndex.get(dayKey(new Date(ms)))
+        const idx = dayIndex.get(slotKey(new Date(ms)))
         if (idx !== undefined) dayPoints[idx].revenueCents += net
         if (pay.profileId) paidByPerson.set(pay.profileId, (paidByPerson.get(pay.profileId) ?? 0) + net)
       }
-    } else if (ms >= prevMs && ms < startMs) prevPaidCents += net
+    } else if (ms >= prevMs && ms <= prevEndMs) prevPaidCents += net
   }
   const subs = (payments?.subscriptions ?? []).filter((x) => !fromTeam(x.profileId))
   const isLive = (s: SubscriptionRow) => s.status === 'active' || s.status === 'trialing'
@@ -396,7 +429,7 @@ export function buildView(
     funnel: [
       { label: 'Accounts', count: people.length, hint: 'Everyone with a UniteHQ login' },
       { label: 'Signed in at least once', count: everSignedIn, hint: 'Ever' },
-      { label: `Active in the last ${days} days`, count: activeNow.size, hint: 'Signed in or did something' },
+      { label: `Active ${oneDay ? rangeText(filters, now) : `in the ${rangeText(filters, now)}`}`, count: activeNow.size, hint: 'Signed in or did something' },
       { label: 'Paying', count: paying, hint: 'A card is being billed' },
     ],
     hiddenTeam: { people: includeTeam ? 0 : hiddenPeople, actions: hiddenActions },

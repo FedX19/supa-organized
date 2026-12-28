@@ -29,6 +29,8 @@ interface CommandState {
   lastLoadedAt: Date | null
   filters: Filters
   setDays: (d: RangeDays) => void
+  /** Which day the Day view shows, counted back from today. */
+  setDayBack: (n: number) => void
   setIncludeTeam: (v: boolean) => void
   refresh: () => void
   selectedPersonId: string | null
@@ -63,7 +65,7 @@ function readPrefs(): Filters {
     if (!raw) return fallback
     const parsed = JSON.parse(raw) as Partial<Filters>
     return {
-      days: parsed.days === 7 || parsed.days === 90 ? parsed.days : 30,
+      days: parsed.days === 1 || parsed.days === 7 || parsed.days === 90 ? parsed.days : 30,
       includeTeam: Boolean(parsed.includeTeam),
     }
   } catch {
@@ -103,7 +105,7 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
   const persist = useCallback((next: Filters) => {
     setFilters(next)
     try {
-      window.localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify({ days: next.days, includeTeam: next.includeTeam }))
     } catch {
       /* private mode — the choice just won't be remembered */
     }
@@ -186,7 +188,9 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
     paymentsError,
     lastLoadedAt,
     filters,
-    setDays: (days) => persist({ ...filters, days }),
+    // Opening the Day view always starts on today; the chosen day is not remembered between visits.
+    setDays: (days) => persist({ ...filters, days, dayBack: 0 }),
+    setDayBack: (n) => setFilters({ ...filters, dayBack: Math.min(89, Math.max(0, n)) }),
     setIncludeTeam: (includeTeam) => persist({ ...filters, includeTeam }),
     refresh: () => void load(),
     selectedPersonId,

@@ -81,6 +81,9 @@ export interface Person {
 /** One person, one app, one day (US Eastern). */
 export interface AppUseRow { p: string; app: string; day: string; build: number | null; lastAt: string }
 
+/** Something we did to grow, written down in Press Box. */
+export interface GrowthNote { id: string; title: string; kind: string; campaign: string | null; happenedAt: string }
+
 /** One browser session that reached a sign-up page. */
 export interface SignupVisit { t: string; source: string | null; campaign: string | null }
 

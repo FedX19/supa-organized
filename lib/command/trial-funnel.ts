@@ -47,6 +47,7 @@ export interface FunnelOptions {
   buckets?: VisitorBucket[]
   /** Only events at or after this moment count. */
   since?: string
+  until?: string
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -70,6 +71,7 @@ export function isOutreachLanding(event: TrialFunnelEvent): boolean {
 export function countTrialFunnel(events: TrialFunnelEvent[], options: FunnelOptions = {}): TrialFunnelCounts {
   const buckets = new Set<VisitorBucket>(options.buckets ?? ['real'])
   const since = options.since ? Date.parse(options.since) : -Infinity
+  const until = options.until ? Date.parse(options.until) : Infinity
   const verdictOf = (key: string) => options.verdicts?.get(key)
   const saw = new Set<string>()
   const sawCoded = new Set<string>()
@@ -82,7 +84,7 @@ export function countTrialFunnel(events: TrialFunnelEvent[], options: FunnelOpti
   const startedByCode: Record<string, number> = {}
 
   events.forEach((event, index) => {
-    if (Date.parse(event.created_at) < since) return
+    if (Date.parse(event.created_at) < since || Date.parse(event.created_at) > until) return
     const key = event.session_id || `anon-${event.created_at}-${index}`
     const verdict = verdictOf(key)
     const bucket: VisitorBucket = verdict?.bucket ?? 'real'
