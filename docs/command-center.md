@@ -4,13 +4,17 @@
 doing, which tools get used, new signups and payments, for UniteHQ and every
 Modern Day Coach app that signs in through it.
 
-| Page | Route | Shows |
+The menu has five pages; every older page is on **Other reports** (`/command/more`) with a line saying what it is for.
+
+| Page | Route | Answers |
 | --- | --- | --- |
-| Overview | `/command` | KPIs with trend, activity by tool, most active people, signups, heatmap, funnel |
+| Retention | `/command` | Do new people come back? By week joined |
+| Marketing | `/command/marketing` | Which links bring people who stay; makes tagged links |
+| Apps | `/command/apps` | iPhone app use, builds, games, errors, teams |
 | People | `/command/people` | Every account, searchable; tap one for their full timeline |
-| Tools | `/command/tools` | One card per tool: actions, people, what they did, who |
 | Revenue | `/command/revenue` | Stripe charges, MRR, new / at-risk / canceled subscriptions |
-| Live | `/command/live` | Signed-in activity beside anonymous site visitors |
+
+Rules live in `lib/command/growth.ts`. "Came back" is any use on a later day than sign-up; people who joined today are left out until tomorrow. App use comes from UniteHQ `app_use_days`; the source of an account from its `signup_from` / `signup_campaign`.
 
 ## Where the data comes from
 

@@ -34,6 +34,9 @@ export interface ResolvedUser {
   signedUpAt: Date | null
   /** From auth.users.last_sign_in_at. Null means NEVER logged in. */
   lastSignInAt: Date | null
+  /** Saved with the account at sign-up (UniteHQ, since 2026-12-28). */
+  signupFrom: string | null
+  signupCampaign: string | null
   /** Never signed in despite having an account — the activation gap. */
   neverActivated: boolean
   /** Every org this user touches, as membership or staff. */
@@ -109,8 +112,10 @@ function toDate(value: string | null | undefined): Date | null {
  */
 async function fetchAuthUsers(
   client: SupabaseClient
-): Promise<{ map: Map<string, Date | null> | null; reason?: string }> {
+): Promise<{ map: Map<string, Date | null> | null; from?: Map<string, { from: string | null; campaign: string | null }>; reason?: string }> {
   const map = new Map<string, Date | null>()
+  const from = new Map<string, { from: string | null; campaign: string | null }>()
+  const word = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 60) : null)
   try {
     for (let page = 1; page <= 20; page++) {
       const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 })
@@ -118,10 +123,11 @@ async function fetchAuthUsers(
       const users = data?.users ?? []
       for (const u of users) {
         map.set(u.id, toDate(u.last_sign_in_at as string | null))
+        from.set(u.id, { from: word(u.user_metadata?.signup_from), campaign: word(u.user_metadata?.signup_campaign) })
       }
       if (users.length < 1000) break
     }
-    return { map }
+    return { map, from }
   } catch (err) {
     return { map: null, reason: err instanceof Error ? err.message : 'admin API unavailable' }
   }
@@ -284,6 +290,8 @@ export async function resolveIdentityGraph(client: SupabaseClient): Promise<Iden
       kind,
       signedUpAt: toDate(p.created_at),
       lastSignInAt,
+      signupFrom: authRes.from?.get(p.id)?.from ?? null,
+      signupCampaign: authRes.from?.get(p.id)?.campaign ?? null,
       neverActivated: signInMap ? lastSignInAt === null : false,
       orgIds,
       isLeagueLegacy,

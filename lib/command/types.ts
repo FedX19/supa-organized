@@ -73,7 +73,16 @@ export interface Person {
   access: string | null
   /** True only when a card is actually being billed (not comped / offline). */
   paying: boolean
+  /** Where the account came from ("x", "facebook", "md_arcade app"). Missing for accounts made before 2026-12-28. */
+  from?: string | null
+  campaign?: string | null
 }
+
+/** One person, one app, one day (US Eastern). */
+export interface AppUseRow { p: string; app: string; day: string; build: number | null; lastAt: string }
+
+/** One browser session that reached a sign-up page. */
+export interface SignupVisit { t: string; source: string | null; campaign: string | null }
 
 /** One thing one person did. Keys are short because there can be thousands. */
 export interface ActivityEvent {
@@ -139,6 +148,10 @@ export interface OverviewPayload {
   trials?: TrialRow[]
   /** FundyBall teams and automatic error reports, for the Arcade page. */
   arcade?: ArcadeData
+  /** Days each person opened each app. */
+  appUse?: AppUseRow[]
+  /** Visits to the sign-up pages, one per browser session. */
+  signupVisits?: SignupVisit[]
 }
 
 /** An open FundyBall team. Counts only: players are never listed. */

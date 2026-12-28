@@ -31,7 +31,7 @@ test('problems: open first, then the most common, with failed sign-ups totalled'
   const view = buildArcade({ people: [person('t', { internal: true })], events: [], arcade: { issues, problems: [], teams: [{ id: '1', name: 'Mine', coachId: 't', createdAt: day, members: 2 }, { id: '2', name: 'Real', coachId: 'x', createdAt: day, members: 3 }] } }, { start, end, includeTeam: false })
   assert.deepEqual(view.issues.map((i) => i.id), ['weak', 'one', 'done'])
   assert.deepEqual([view.signupFailures, view.joined, view.teams.length], [47, 3, 1])
-  assert.deepEqual([issuePlace(issues[2]), issuePlace(issue('x', { activity: 'fundyball' })), issuePlace(issue('x', { build: '8' }))], ['Sign-up', 'FundyBall website', 'iPhone app, build 8'])
+  assert.deepEqual([issuePlace(issues[2]), issuePlace(issue('x', { activity: 'fundyball' })), issuePlace(issue('x', { build: '8' }))], ['Sign-up', 'FundyBall website', 'MD Arcade app, build 8'])
 })
 test('quiz books and positions read as words', () => {
   assert.equal(fundyDetail('quiz', 'baseball:ncaa'), 'Baseball · College'); assert.equal(fundyDetail('quiz', 'baseball:ll-major'), 'Baseball · Little League major')

@@ -99,6 +99,7 @@ export const isClosed = (issue: ArcadeIssue) => issue.status === 'fixed' || issu
 /** Where a problem happened, in plain words. */
 export function issuePlace(issue: ArcadeIssue): string {
   if (issue.app === 'unitehq_web') return 'Sign-up'
+  const app = issue.app === 'md_capture' ? 'MD Capture' : issue.app === 'unitehq_ios' ? 'UniteHQ' : 'MD Arcade'
   if (issue.build === 'web') return issue.activity === 'fundyball' ? 'FundyBall website' : 'Arcade website'
-  return issue.build ? `iPhone app, build ${issue.build}` : 'iPhone app'
+  return issue.build ? `${app} app, build ${issue.build}` : `${app} app`
 }

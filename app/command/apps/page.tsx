@@ -2,18 +2,21 @@
 
 import { useMemo } from 'react'
 import { useCommand } from '@/components/command/CommandProvider'
-import { FunnelBars } from '@/components/command/charts'
-import { Card, Empty, KpiTile, Skeleton } from '@/components/command/ui'
+import { Card, Empty, Skeleton, Sparkline } from '@/components/command/ui'
 import { fmtInt, timeAgo } from '@/lib/command/aggregate'
 import { buildArcade, isClosed, issuePlace } from '@/lib/command/arcade'
+import { appCards, pct } from '@/lib/command/growth'
 
 const STATUS_LABEL: Record<string, string> = { new: 'New', reviewed: 'Looked at', fixed: 'Fixed', wont_fix: "Won't fix" }
 
-export default function ArcadePage() {
-  const { view, overview, loading, filters } = useCommand()
+export default function AppsPage() {
+  const { view, overview, loading, filters, lastLoadedAt } = useCommand()
   const data = useMemo(
-    () => (view && overview ? buildArcade(overview, { start: view.rangeStart, end: view.rangeEnd, includeTeam: filters.includeTeam }) : null),
-    [view, overview, filters.includeTeam]
+    () => (view && overview ? {
+      ...buildArcade(overview, { start: view.rangeStart, end: view.rangeEnd, includeTeam: filters.includeTeam }),
+      apps: appCards(overview.appUse ?? [], overview.people, view.rangeStart, lastLoadedAt ?? new Date(), filters.includeTeam),
+    } : null),
+    [view, overview, filters.includeTeam, lastLoadedAt]
   )
   if (loading || !data) {
     return (
@@ -24,36 +27,33 @@ export default function ArcadePage() {
   }
   const range = `last ${filters.days} days`
   const unread = overview?.arcade?.problems ?? ['teams', 'errors']
-  const open = data.issues.filter((i) => !isClosed(i))
   const top = Math.max(1, data.games[0]?.rounds ?? 1)
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile label="Opened a game" value={fmtInt(data.openedBy)} compareLabel="" footnote="people" />
-        <KpiTile label="Finished a round" value={fmtInt(data.playedBy)} compareLabel="" footnote="people" />
-        <KpiTile label="Rounds finished" value={fmtInt(data.rounds)} compareLabel="" footnote={range} />
-        <KpiTile
-          label="Open problems"
-          value={unread.includes('errors') ? '–' : fmtInt(open.length)}
-          compareLabel=""
-          footnote={data.signupFailures ? `${fmtInt(data.signupFailures)} failed sign-ups` : 'see the list below'}
-        />
+      <div className="grid gap-4 lg:grid-cols-3">
+        {data.apps.map((app) => {
+          const back = pct(app.cameBack)
+          return (
+            <Card key={app.key} title={`${app.name} on iPhone`} hint={app.lastAt ? `Last opened ${timeAgo(app.lastAt).toLowerCase()}` : 'Not opened in this range'}>
+              <div className="flex items-end justify-between gap-4">
+                <p><span className="text-[28px] font-semibold leading-none cc-num">{fmtInt(app.people)}</span><span className="ml-2 text-xs text-[var(--cc-muted)]">{app.people === 1 ? 'person' : 'people'}, {range}</span></p>
+                <div className="w-24 shrink-0"><Sparkline data={app.spark} color={app.color} /></div>
+              </div>
+              <dl className="mt-4 space-y-1.5 border-t border-[var(--cc-line)] pt-3 text-xs">
+                <div className="flex justify-between gap-3"><dt className="text-[var(--cc-muted)]">First time in the app</dt><dd className="font-semibold cc-num">{fmtInt(app.fresh)}</dd></div>
+                <div className="flex justify-between gap-3"><dt className="text-[var(--cc-muted)]">Came back another day</dt><dd className="font-semibold cc-num">{back === null ? 'Too early' : `${back}% (${app.cameBack.count} of ${app.cameBack.of})`}</dd></div>
+                {app.builds.slice(0, 4).map((b) => (
+                  <div key={b.build} className="flex justify-between gap-3"><dt className="text-[var(--cc-muted)]">{b.build}</dt><dd className="cc-num">{fmtInt(b.people)} {b.people === 1 ? 'person' : 'people'}</dd></div>
+                ))}
+              </dl>
+            </Card>
+          )
+        })}
       </div>
+      <p className="text-xs text-[var(--cc-muted)]">Counts people who are signed in. Before Dec 28, 2026 only sign-ins were saved, so earlier numbers are low. Downloads are in App Store Connect.</p>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="New people: how far they get" hint={`Accounts created in the ${range}`}>
-          {data.newAccounts.signedUp === 0 ? <Empty title="No new accounts in this range" /> : (
-            <FunnelBars steps={[
-              { label: 'Created an account', count: data.newAccounts.signedUp, hint: 'every new UniteHQ account' },
-              { label: 'Confirmed and signed in', count: data.newAccounts.confirmed, hint: 'used the link in the email' },
-              { label: 'Opened a game', count: data.newAccounts.opened, hint: 'MD Arcade or FundyBall' },
-              { label: 'Finished a round', count: data.newAccounts.played, hint: 'any game' },
-            ]} />
-          )}
-        </Card>
-
-        <Card title="What they play" hint="Finished rounds. A round someone quits is not counted.">
+      <Card title="What they play in MD Arcade" hint="App and website together. Finished rounds only.">
           {data.games.length === 0 ? <Empty title="No finished rounds in this range" /> : (
             <ul className="space-y-3">
               {data.games.map((g) => (
@@ -75,9 +75,8 @@ export default function ArcadePage() {
             </ul>
           )}
         </Card>
-      </div>
 
-      <Card title="Errors" hint="Sent automatically by the website, the iPhone app and the sign-up form. Repeats add up.">
+      <div id="errors" className="scroll-mt-24"><Card title="Errors" hint="Sent automatically by the iPhone apps, mdarcade.app and the sign-up form. Repeats add up.">
         {unread.includes('errors') ? <Empty title="Could not read the error reports" body="This does not mean there were none. Try refreshing." />
           : data.issues.length === 0 ? <Empty title="No errors reported in this range" />
           : (
@@ -95,7 +94,7 @@ export default function ArcadePage() {
               ))}
             </ul>
           )}
-      </Card>
+      </Card></div>
 
       <Card title="FundyBall teams" hint={`Open teams, any date. ${fmtInt(data.joined)} ${data.joined === 1 ? 'player has' : 'players have'} joined.`}>
         {unread.includes('teams') ? <Empty title="Could not read the teams" body="Try refreshing." />
