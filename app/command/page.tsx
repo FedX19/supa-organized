@@ -1,178 +1,105 @@
 'use client'
 
+import { useMemo } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useCommand } from '@/components/command/CommandProvider'
-import { ActivityFeed } from '@/components/command/ActivityFeed'
-import { ActivityByTool, DayBars, FunnelBars, Heatmap, ToolRanking, TrendArea } from '@/components/command/charts'
-import { Avatar, Card, Empty, KpiTile, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
-import { fmtInt, fmtMoney, timeAgo } from '@/lib/command/aggregate'
-import { buildTrials, summarizeTrials, trialsInRange } from '@/lib/command/trials'
+import { DayBars, TrendArea } from '@/components/command/charts'
+import { Card, Empty, KpiTile, Skeleton } from '@/components/command/ui'
+import { fmtInt } from '@/lib/command/aggregate'
+import { buildArcade, isClosed } from '@/lib/command/arcade'
+import { buildJourneys, growthSummary, pct, weeklyRetention, type Rate } from '@/lib/command/growth'
 
-export default function OverviewPage() {
-  const { view, loading, filters, openPerson, paymentsError, payments, overview, lastLoadedAt } = useCommand()
-  const router = useRouter()
+function RateCell({ rate, wait }: { rate: Rate; wait: string }) {
+  const value = pct(rate)
+  if (value === null) return <span className="text-xs text-[var(--cc-muted)]">{wait}</span>
+  return (
+    <span className="whitespace-nowrap">
+      <span className="text-sm font-semibold cc-num">{value}%</span>
+      <span className="ml-1.5 text-xs text-[var(--cc-muted)] cc-num">{fmtInt(rate.count)} of {fmtInt(rate.of)}</span>
+    </span>
+  )
+}
 
-  if (loading || !view) {
+/** Home: are new people coming back? */
+export default function RetentionPage() {
+  const { view, overview, loading, filters, lastLoadedAt } = useCommand()
+  const data = useMemo(() => {
+    if (!view || !overview) return null
+    const now = lastLoadedAt ?? new Date()
+    const journeys = buildJourneys(overview.people, overview.events, filters.includeTeam)
+    const arcade = buildArcade(overview, { start: view.rangeStart, end: view.rangeEnd, includeTeam: filters.includeTeam })
+    return { summary: growthSummary(journeys, view.rangeStart, now), weeks: weeklyRetention(journeys, now), open: arcade.issues.filter((i) => !isClosed(i)).length, failed: arcade.signupFailures }
+  }, [view, overview, filters.includeTeam, lastLoadedAt])
+
+  if (loading || !view || !data) {
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-36" />
-          ))}
-        </div>
-        <Skeleton className="h-80" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
+        <Skeleton className="h-72" />
       </div>
     )
   }
-
-  const prevLabel = `previous ${filters.days} days`
-  const k = view.kpis
-  const topPeople = view.people.filter((r) => r.actions > 0 || r.status === 'active' || r.status === 'new').slice(0, 7)
-  const revenueLoading = !payments && !paymentsError
-  const trialRows = overview ? buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: filters.includeTeam }) : []
-  const trials = {
-    ...summarizeTrials(trialsInRange(trialRows, view.rangeStart)),
-    activeNow: summarizeTrials(trialRows).activeNow,
-  }
+  const { summary, weeks } = data
+  const back = pct(summary.cameBack)
+  const range = `last ${filters.days} days`
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiTile label="Active people" value={fmtInt(k.active.value)} metric={k.active} compareLabel={prevLabel} color="#338ced" />
-        <KpiTile label="Signed in" value={fmtInt(k.signedIn.value)} metric={k.signedIn} compareLabel="By day of latest sign-in" color="#9887ef" />
-        <KpiTile label="New signups" value={fmtInt(k.signups.value)} metric={k.signups} compareLabel={prevLabel} color="#00a888" />
-        <KpiTile label="Things done" value={fmtInt(k.actions.value)} metric={k.actions} compareLabel={prevLabel} color="#e76624" />
-        <div className="col-span-2 lg:col-span-1">
-          {k.revenue ? (
-            <KpiTile label="Money collected" value={fmtMoney(k.revenue.value)} metric={k.revenue} compareLabel={prevLabel} color="#0aac23" />
-          ) : (
-            <KpiTile
-              label="Money collected"
-              value={revenueLoading ? '…' : '—'}
-              compareLabel=""
-              footnote={revenueLoading ? 'Reading Stripe…' : paymentsError ?? 'Stripe is not connected'}
-            />
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiTile label="New people" value={fmtInt(summary.joined)} compareLabel="" footnote={range} />
+        <KpiTile label="Came back another day" value={back === null ? 'Too early' : `${back}%`} compareLabel="" footnote={back === null ? 'nobody new before today' : `${fmtInt(summary.cameBack.count)} of ${fmtInt(summary.cameBack.of)} new people`} />
+        <KpiTile label="Active people" value={fmtInt(summary.active)} compareLabel="" footnote={`${fmtInt(summary.returningActive)} joined before then`} />
+        <KpiTile label="Paying now" value={fmtInt(summary.paying)} compareLabel="" footnote="people" />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2" title="What people are doing" hint="Every tracked action per day, split by tool">
-          <ActivityByTool days={view.days} />
-        </Card>
-        <Card
-          title="Most active people"
-          hint={`Last ${filters.days} days`}
-          action={
-            <Link href="/command/people" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
-              See everyone
-            </Link>
-          }
-        >
-          {topPeople.length === 0 ? (
-            <Empty title="No one active in this range" />
-          ) : (
-            <ul className="-mx-1 divide-y divide-[var(--cc-line)]">
-              {topPeople.map((r) => (
-                <li key={r.person.id}>
-                  <button
-                    type="button"
-                    onClick={() => openPerson(r.person.id)}
-                    className="flex w-full items-center gap-3 px-1 py-2.5 text-left hover:bg-[var(--cc-raised)]"
-                  >
-                    <Avatar name={r.person.name} size={32} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{r.person.name}</span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--cc-faint)]">
-                        {r.tools.slice(0, 6).map((t) => (
-                          <ToolDot key={t} tool={t} size={6} />
-                        ))}
-                        {r.tools.length ? <span className="mr-1" /> : null}
-                        {timeAgo(r.lastSeenAt)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-sm font-semibold cc-num">{fmtInt(r.actions)}</span>
-                      <span className="block text-[10px] text-[var(--cc-faint)]">actions</span>
-                    </span>
-                  </button>
+      {data.open > 0 ? (
+        <Link href="/command/apps#errors" className="flex items-center justify-between gap-3 rounded-xl border border-[#4a3a14] bg-[#231c0c] px-4 py-3 text-sm text-[#f3c969]">
+          <span>{fmtInt(data.open)} open {data.open === 1 ? 'problem' : 'problems'}{data.failed ? `, ${fmtInt(data.failed)} failed sign-ups` : ''}</span>
+          <span className="shrink-0 underline">See them</span>
+        </Link>
+      ) : null}
+
+      <Card title="Do new people stay?" hint="Each row is everyone who joined that week. Any of our apps or sites counts.">
+        {weeks.length === 0 ? <Empty title="Nobody has joined in the last 8 weeks" /> : (
+          <>
+            <ul className="space-y-3 sm:hidden">
+              {weeks.map((w) => (
+                <li key={w.start.toISOString()} className="rounded-lg bg-[var(--cc-raised)] p-3">
+                  <p className="flex justify-between text-sm font-semibold"><span>Week of {w.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span><span className="cc-num">{fmtInt(w.joined)} joined</span></p>
+                  <dl className="mt-2 space-y-1.5 text-xs">
+                    {([['Used something', w.used, ''], ['Came back another day', w.cameBack, 'Too early'], ['Back in week 2', w.secondWeek, 'Too early'], ['Active in last 7 days', w.stillHere, 'Too early']] as const).map(([label, rate, wait]) => (
+                      <div key={label} className="flex items-baseline justify-between gap-3"><dt className="text-[var(--cc-muted)]">{label}</dt><dd><RateCell rate={rate} wait={wait} /></dd></div>
+                    ))}
+                  </dl>
                 </li>
               ))}
             </ul>
-          )}
-        </Card>
-      </div>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--cc-line)] text-xs text-[var(--cc-muted)]">
+                  <tr>{['Joined week of', 'New people', 'Used something', 'Came back another day', 'Back in week 2', 'Active in last 7 days'].map((h) => <th key={h} className="py-2 pr-4 font-medium">{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {weeks.map((w) => (
+                    <tr key={w.start.toISOString()} className="border-b border-[var(--cc-line)] last:border-0">
+                      <td className="py-2.5 pr-4">{w.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+                      <td className="py-2.5 pr-4 font-semibold cc-num">{fmtInt(w.joined)}</td>
+                      <td className="py-2.5 pr-4"><RateCell rate={w.used} wait="" /></td>
+                      <td className="py-2.5 pr-4"><RateCell rate={w.cameBack} wait="Too early" /></td>
+                      <td className="py-2.5 pr-4"><RateCell rate={w.secondWeek} wait="Too early" /></td>
+                      <td className="py-2.5"><RateCell rate={w.stillHere} wait="Too early" /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Active people per day" hint="Signed in or did something that day">
-          <TrendArea days={view.days} dataKey="active" color="#338ced" name="Active people" id="active" />
-        </Card>
-        <Card title="New signups per day" hint={`${fmtInt(view.totals.accounts)} accounts in total`}>
-          <DayBars days={view.days} dataKey="signups" color="#00a888" name="Signups" />
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Which tools get used" hint="Ranked by actions — tap a tool for the detail">
-          <ToolRanking tools={view.tools} onPick={(key) => router.push(`/command/tools#${key}`)} />
-        </Card>
-        <Card title="When they are on" hint="Actions by weekday and hour, in your time zone">
-          <Heatmap heat={view.heat} max={view.heatMax} />
-        </Card>
-      </div>
-
-      {trials.signedUp > 0 || trials.activeNow > 0 ? (
-        <Card
-          title="Free league trials"
-          hint={`Last ${filters.days} days`}
-          action={
-            <Link href="/command/trials" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
-              Open league trials
-            </Link>
-          }
-        >
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-            {[
-              ['Signed up', trials.signedUp],
-              ['Started', trials.started],
-              ['In trial now', trials.activeNow],
-              ['Became paying', trials.paying],
-            ].map(([label, value]) => (
-              <div key={label as string}>
-                <dt className="text-xs text-[var(--cc-muted)]">{label}</dt>
-                <dd className="mt-1 text-2xl font-semibold cc-num">{fmtInt(value as number)}</dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
-      ) : null}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="From account to paying" hint="Where people drop off">
-          <FunnelBars steps={view.funnel} />
-          {view.totals.neverSignedIn > 0 ? (
-            <p className="mt-4 flex items-center gap-2 text-xs text-[var(--cc-muted)]">
-              <StatusPill status="never" />
-              <span>
-                {fmtInt(view.totals.neverSignedIn)} accounts ·{' '}
-                <Link href="/command/people?show=never" className="underline hover:text-[var(--cc-text)]">
-                  see who
-                </Link>
-              </span>
-            </p>
-          ) : null}
-        </Card>
-        <Card
-          title="Latest activity"
-          action={
-            <Link href="/command/live" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
-              Open live view
-            </Link>
-          }
-        >
-          <ActivityFeed items={view.feed} limit={7} />
-        </Card>
+        <Card title="Active people per day" hint="Signed in or did something that day"><TrendArea days={view.days} dataKey="active" color="#338ced" name="Active people" id="active" /></Card>
+        <Card title="New people per day"><DayBars days={view.days} dataKey="signups" color="#00a888" name="New people" /></Card>
       </div>
     </div>
   )

@@ -2,7 +2,8 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAll } from '@/lib/metrics/fetch-all'
 import { resolveIdentityGraph } from '@/lib/metrics/identity'
 import { classifyIdentity, mergeIdentity, rulesFromEnv, type IdentityKind } from '../identity'
-import type { ActivityEvent, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
+import { dropDoubleRounds, fundyAction, fundyDetail, OLD_ROUND } from './arcade'
+import type { ActivityEvent, ArcadeData, AppUseRow, SignupVisit, OverviewPayload, Person, SourceHealth, ToolKey, TrialRow } from './types'
 
 /**
  * Builds the "who did what" stream from the real saved records in UniteHQ.
@@ -33,6 +34,8 @@ interface Source {
   extra?: string[]
   detail?: (row: Row) => string | undefined
   filter?: (q: any) => any
+  /** For a table that covers several tools. */
+  toolOf?: (row: Row) => ToolKey
 }
 
 const str = (v: unknown): string | undefined =>
@@ -46,11 +49,21 @@ const titleCase = (v: unknown): string | undefined => {
 
 const level = (row: Row) => (str(row.level) ? `Level ${str(row.level)}` : undefined)
 
+const APP_OPENED: Record<string, string> = {
+  md_arcade: 'Opened the MD Arcade iPhone app', md_arcade_web: 'Opened the MD Arcade website',
+  md_capture: 'Opened the MD Capture iPhone app', unitehq_ios: 'Opened the UniteHQ iPhone app',
+}
+
 const SOURCES: Source[] = [
   // ── App launches (single sign-on hand-offs from UniteHQ) ────────────────
   { table: 'arcade_sso_codes', tool: 'arcade', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Arcade' },
   { table: 'fundy_sso_codes', tool: 'fundy', profile: ['user_id'], ts: 'created_at', action: 'Opened Fundy Ball' },
   { table: 'academy_sso_codes', tool: 'academy', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Academy' },
+  {
+    table: 'app_use_days', tool: 'unite', profile: ['profile_id'], ts: 'first_seen_at', tsPrefer: 'last_seen_at',
+    toolOf: (r) => (r.app === 'md_capture' ? 'capture' : r.app === 'unitehq_ios' ? 'unite' : 'arcade'),
+    action: (r) => APP_OPENED[String(r.app)] ?? 'Opened an app', extra: ['app', 'build'], detail: (r) => (str(r.build) ? `Build ${str(r.build)}` : undefined),
+  },
   { table: 'md_chat_sso_codes', tool: 'chat', profile: ['user_id'], ts: 'created_at', action: 'Opened MD Chat' },
 
   // ── MD Arcade ───────────────────────────────────────────────────────────
@@ -77,8 +90,13 @@ const SOURCES: Source[] = [
 
   // ── Fundy Ball ──────────────────────────────────────────────────────────
   {
+    // Every finished round, for everyone who plays (since 2026-12-27).
+    table: 'fundy_activity', tool: 'fundy', profile: ['profile_id'], ts: 'created_at',
+    action: (r) => fundyAction(r.game), extra: ['game', 'detail'], detail: (r) => fundyDetail(r.game, r.detail),
+  },
+  {
     table: 'fundy_rounds', tool: 'fundy', profile: ['played_by_profile_id', 'profile_id'], ts: 'created_at', tsPrefer: 'completed_at',
-    action: 'Played a Fundy Ball round', extra: ['play_count'],
+    action: OLD_ROUND, extra: ['play_count'],
     detail: (r) => (str(r.play_count) ? `${str(r.play_count)} plays` : undefined),
   },
 
@@ -161,7 +179,8 @@ async function collectSource(
     const p = source.profile.map((c) => str(row[c])).find(Boolean) ?? null
     const a = typeof source.action === 'function' ? source.action(row) : source.action
     const d = source.detail?.(row)
-    events.push(d ? { p, t, tool: source.tool, a, d } : { p, t, tool: source.tool, a })
+    const tool = source.toolOf?.(row) ?? source.tool
+    events.push(d ? { p, t, tool, a, d } : { p, t, tool, a })
     if (!lastAt || t > lastAt) lastAt = t
   }
 
@@ -283,6 +302,57 @@ async function collectTrials(client: SupabaseClient): Promise<TrialRow[]> {
   })
 }
 
+/** Which days each person opened each app. Empty on a database without the table. */
+async function collectAppUse(client: SupabaseClient, sinceIso: string): Promise<AppUseRow[]> {
+  const res = await fetchAll<Row>(client, 'app_use_days', {
+    columns: 'profile_id, app, day, build, last_seen_at', orderBy: 'last_seen_at', filter: (q) => q.gte('last_seen_at', sinceIso),
+  })
+  return res.error ? [] : res.rows.map((r) => ({
+    p: String(r.profile_id), app: String(r.app), day: String(r.day), build: typeof r.build === 'number' ? r.build : null, lastAt: String(r.last_seen_at),
+  }))
+}
+
+/** One row per browser session that reached a sign-up page, named by the first source seen in it. */
+async function collectSignupVisits(client: SupabaseClient, sinceIso: string): Promise<SignupVisit[]> {
+  const res = await fetchAll<Row>(client, 'mdc_tracking_events', {
+    columns: 'created_at, session_id, source, campaign, referrer', orderBy: 'created_at', ascending: true,
+    filter: (q) => q.eq('property', 'unite').eq('event_type', 'page_view').like('path', '/signup%').gte('created_at', sinceIso),
+  })
+  const seen = new Map<string, SignupVisit>()
+  for (const r of res.error ? [] : res.rows) {
+    const id = str(r.session_id)
+    if (id && !seen.has(id)) seen.set(id, { t: String(r.created_at), source: str(r.source) ?? str(r.referrer) ?? null, campaign: str(r.campaign)?.toLowerCase() ?? null })
+  }
+  return Array.from(seen.values())
+}
+
+/** FundyBall teams and the automatic error reports. Read-only; no player names, no reporter ids. */
+async function collectArcade(client: SupabaseClient, sinceIso: string): Promise<ArcadeData> {
+  const [teams, members, reports] = await Promise.all([
+    fetchAll<Row>(client, 'fundy_teams', { columns: 'id, name, coach_profile_id, created_at', orderBy: 'created_at', filter: (q) => q.is('closed_at', null) }),
+    fetchAll<Row>(client, 'fundy_team_members', { columns: 'id, team_id', orderBy: 'id', filter: (q) => q.is('left_at', null) }),
+    fetchAll<Row>(client, 'motion_reports', {
+      columns: 'id, app, message, activity, app_build, device_model, status, occurrences, created_at, last_seen_at',
+      orderBy: 'created_at',
+      filter: (q) => q.in('app', ['md_arcade', 'md_capture', 'unitehq_ios', 'unitehq_web']).eq('source', 'auto').gte('last_seen_at', sinceIso),
+    }),
+  ])
+  const count = new Map<string, number>()
+  for (const m of members.rows) count.set(String(m.team_id), (count.get(String(m.team_id)) ?? 0) + 1)
+  return {
+    problems: [teams.error || members.error ? 'teams' : '', reports.error ? 'errors' : ''].filter(Boolean),
+    teams: teams.rows.map((t) => ({
+      id: String(t.id), name: str(t.name) ?? 'Team', coachId: String(t.coach_profile_id),
+      createdAt: String(t.created_at), members: count.get(String(t.id)) ?? 0,
+    })),
+    issues: reports.rows.map((r) => ({
+      id: String(r.id), app: String(r.app), message: str(r.message) ?? 'No message', activity: str(r.activity) ?? null,
+      build: str(r.app_build) ?? null, device: str(r.device_model) ?? null, status: str(r.status) ?? 'new',
+      count: Number(r.occurrences) || 1, firstSeenAt: String(r.created_at), lastSeenAt: str(r.last_seen_at) ?? String(r.created_at),
+    })),
+  }
+}
+
 export async function collectOverview(
   client: SupabaseClient,
   options: { windowDays: number; now?: Date }
@@ -290,7 +360,10 @@ export async function collectOverview(
   const now = options.now ?? new Date()
   const sinceIso = new Date(now.getTime() - options.windowDays * 864e5).toISOString()
 
-  const [trials, graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+  const [appUse, signupVisits, arcade, trials, graph, admins, testUsers, clientsRes, activity, ...sourceResults] = await Promise.all([
+    collectAppUse(client, sinceIso).catch(() => [] as AppUseRow[]),
+    collectSignupVisits(client, sinceIso).catch(() => [] as SignupVisit[]),
+    collectArcade(client, sinceIso).catch((): ArcadeData => ({ teams: [], issues: [], problems: ['teams', 'errors'] })),
     collectTrials(client).catch(() => [] as TrialRow[]),
     resolveIdentityGraph(client),
     fetchIdSet(client, 'platform_admins', 'user_id'),
@@ -329,11 +402,13 @@ export async function collectOverview(
       identity,
       access: accessLabel(u.membership) ?? (coachClient ? 'Coach client · active' : null),
       paying: Boolean(membershipPaying || coachClient),
+      from: u.signupFrom,
+      campaign: u.signupCampaign,
     }
   })
 
   const all = [activity, ...sourceResults]
-  const events = all.flatMap((r) => r.events).sort((a, b) => (a.t < b.t ? 1 : -1))
+  const events = dropDoubleRounds(all.flatMap((r) => r.events)).sort((a, b) => (a.t < b.t ? 1 : -1))
   const sources = all.map((r) => r.health)
 
   const warnings = [...graph.warnings]
@@ -354,5 +429,8 @@ export async function collectOverview(
     sources,
     warnings,
     trials,
+    arcade,
+    appUse,
+    signupVisits,
   }
 }

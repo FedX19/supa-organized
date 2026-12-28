@@ -34,7 +34,7 @@ export interface ToolDef {
 export const TOOLS: ToolDef[] = [
   { key: 'unite', label: 'UniteHQ app', color: '#338ced', blurb: 'Signing in and moving around the main app' },
   { key: 'arcade', label: 'MD Arcade', color: '#e76624', blurb: 'Zone Hunter, Reaction+, ranked rounds, levels' },
-  { key: 'fundy', label: 'Fundy Ball', color: '#00a888', blurb: 'Opens and completed rounds' },
+  { key: 'fundy', label: 'Fundy Ball', color: '#00a888', blurb: 'Opens and finished rounds: infield, outfield, hitting, quiz' },
   { key: 'academy', label: 'MD Academy', color: '#d28e05', blurb: 'Course enrollments and lessons' },
   { key: 'chat', label: 'Chat', color: '#e24d8b', blurb: 'Messages sent in MD Chat and team threads' },
   { key: 'capture', label: 'MD Capture', color: '#0aac23', blurb: 'Clips sent to coaches and saved lesson clips' },
@@ -73,7 +73,16 @@ export interface Person {
   access: string | null
   /** True only when a card is actually being billed (not comped / offline). */
   paying: boolean
+  /** Where the account came from ("x", "facebook", "md_arcade app"). Missing for accounts made before 2026-12-28. */
+  from?: string | null
+  campaign?: string | null
 }
+
+/** One person, one app, one day (US Eastern). */
+export interface AppUseRow { p: string; app: string; day: string; build: number | null; lastAt: string }
+
+/** One browser session that reached a sign-up page. */
+export interface SignupVisit { t: string; source: string | null; campaign: string | null }
 
 /** One thing one person did. Keys are short because there can be thousands. */
 export interface ActivityEvent {
@@ -137,6 +146,42 @@ export interface OverviewPayload {
   warnings: string[]
   /** Free league trials, newest first. Missing on an older UniteHQ database. */
   trials?: TrialRow[]
+  /** FundyBall teams and automatic error reports, for the Arcade page. */
+  arcade?: ArcadeData
+  /** Days each person opened each app. */
+  appUse?: AppUseRow[]
+  /** Visits to the sign-up pages, one per browser session. */
+  signupVisits?: SignupVisit[]
+}
+
+/** An open FundyBall team. Counts only: players are never listed. */
+export interface FundyTeamRow {
+  id: string
+  name: string
+  coachId: string
+  createdAt: string
+  members: number
+}
+
+/** One problem, with every repeat added up. Message only, never who hit it. */
+export interface ArcadeIssue {
+  id: string
+  app: string
+  message: string
+  activity: string | null
+  build: string | null
+  device: string | null
+  status: string
+  count: number
+  firstSeenAt: string
+  lastSeenAt: string
+}
+
+export interface ArcadeData {
+  teams: FundyTeamRow[]
+  issues: ArcadeIssue[]
+  /** Set when a part could not be read, so an empty list is never mistaken for good news. */
+  problems: string[]
 }
 
 export type PaymentStatus = 'paid' | 'failed' | 'refunded'

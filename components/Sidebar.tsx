@@ -35,6 +35,7 @@ interface NavItem {
 const ICON = {
   grid: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   people: 'M17 20h5v-2a4 4 0 00-5-3.87M9 20H2v-2a4 4 0 015-3.87m6-5.13a4 4 0 11-8 0 4 4 0 018 0zm6 2a3 3 0 11-6 0 3 3 0 016 0z',
+  play: 'M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
   list: 'M4 6h16M4 12h10M4 18h13',
   money: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V6m0 12v-2m9-4a9 9 0 11-18 0 9 9 0 0118 0z',
   bolt: 'M13 10V3L4 14h7v7l9-11h-7z',
@@ -52,54 +53,65 @@ const ICON = {
   link: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1',
 } as const
 
-export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
+/** The menu. Five pages, each answering one question; everything else is one tap away in MORE. */
+export const NAV_MAIN: NavItem[] = [
+  { product: 'command', view: 'overview', name: 'Retention', href: '/command', icon: ICON.trend },
+  { product: 'command', view: 'marketing', name: 'Marketing', href: '/command/marketing', icon: ICON.funnel },
+  { product: 'command', view: 'apps', name: 'Apps', href: '/command/apps', icon: ICON.play },
+  { product: 'command', view: 'people', name: 'People', href: '/command/people', icon: ICON.people },
+  { product: 'command', view: 'revenue', name: 'Revenue', href: '/command/revenue', icon: ICON.money },
+]
+
+/** Older and more detailed pages, listed with what they are for on /command/more. */
+export const NAV_MORE: { title: string; items: (NavItem & { about: string })[] }[] = [
   {
-    title: 'Command center',
+    title: 'League outreach',
     items: [
-      { product: 'command', view: 'overview', name: 'Overview', href: '/command', icon: ICON.grid },
-      { product: 'command', view: 'people', name: 'People', href: '/command/people', icon: ICON.people },
-      { product: 'command', view: 'trials', name: 'League trials', href: '/command/trials', icon: ICON.clock },
-      { product: 'command', view: 'tools', name: 'Tools', href: '/command/tools', icon: ICON.list },
-      { product: 'command', view: 'revenue', name: 'Revenue', href: '/command/revenue', icon: ICON.money },
-      { product: 'command', view: 'live', name: 'Live', href: '/command/live', icon: ICON.bolt, live: true },
+      { product: 'command', view: 'trials', name: 'League trials', href: '/command/trials', icon: ICON.clock, about: 'League directors on a free trial, and what they used' },
+      { product: 'attribution', view: 'orgs', name: 'Orgs emailed', href: '/attribution/orgs', icon: ICON.mail, about: 'Leagues we emailed and who clicked' },
     ],
   },
   {
-    title: 'Marketing',
+    title: 'Activity',
     items: [
-      { product: 'attribution', view: 'command', name: 'Traffic', href: '/attribution', icon: ICON.trend },
-      { product: 'attribution', view: 'sources', name: 'Sources', href: '/attribution/sources', icon: ICON.pie },
-      { product: 'attribution', view: 'funnel', name: 'Funnel', href: '/attribution/funnel', icon: ICON.funnel },
-      { product: 'attribution', view: 'website', name: 'MDC website', href: '/attribution/website', icon: ICON.globe },
-      { product: 'attribution', view: 'unite', name: 'UniteHQ traffic', href: '/attribution/unite', icon: ICON.screen },
-      { product: 'attribution', view: 'ecosystem', name: 'Ecosystem', href: '/attribution/ecosystem', icon: ICON.bars },
-      { product: 'attribution', view: 'orgs', name: 'Orgs emailed', href: '/attribution/orgs', icon: ICON.mail },
-      { product: 'attribution', view: 'live', name: 'Visitor feed', href: '/attribution/live', icon: ICON.bolt },
-      { product: 'attribution', view: 'setup', name: 'Tracking setup', href: '/attribution/setup', icon: ICON.gear },
+      { product: 'command', view: 'live', name: 'Live', href: '/command/live', icon: ICON.bolt, about: 'What people are doing right now' },
+      { product: 'command', view: 'activity', name: 'Activity', href: '/command/activity', icon: ICON.grid, about: 'Every tracked action by day, tool and hour (the old Overview)' },
+      { product: 'command', view: 'tools', name: 'Tools', href: '/command/tools', icon: ICON.list, about: 'How much each product gets used, and where each number comes from' },
+      { product: 'ops', view: 'pulse', name: 'Usage detail', href: '/dashboard?view=pulse', icon: ICON.bolt, about: 'Older usage report' },
+      { product: 'ops', view: 'analytics', name: 'Analytics', href: '/dashboard?view=analytics', icon: ICON.bars, about: 'Older charts of the UniteHQ activity log' },
     ],
   },
   {
-    title: 'Admin',
+    title: 'Website traffic',
     items: [
-      { product: 'ops', view: 'dashboard', name: 'Support tools', href: '/dashboard?view=dashboard', icon: ICON.search },
-      { product: 'ops', view: 'pulse', name: 'Usage detail', href: '/dashboard?view=pulse', icon: ICON.bolt },
-      { product: 'ops', view: 'analytics', name: 'Analytics', href: '/dashboard?view=analytics', icon: ICON.bars },
-      { product: 'ops', view: 'revenue', name: 'Stripe detail', href: '/dashboard?view=revenue', icon: ICON.card },
-      { product: 'ops', view: 'connections', name: 'Connection', href: '/dashboard?view=connections', icon: ICON.link },
+      { product: 'attribution', view: 'command', name: 'Traffic', href: '/attribution', icon: ICON.trend, about: 'Page views on modern-day-coach.com and UniteHQ' },
+      { product: 'attribution', view: 'sources', name: 'Sources', href: '/attribution/sources', icon: ICON.pie, about: 'Which sites and links sent page views' },
+      { product: 'attribution', view: 'funnel', name: 'Funnel', href: '/attribution/funnel', icon: ICON.funnel, about: 'Visits from the MDC website into UniteHQ' },
+      { product: 'attribution', view: 'website', name: 'MDC website', href: '/attribution/website', icon: ICON.globe, about: 'Page views on modern-day-coach.com only' },
+      { product: 'attribution', view: 'unite', name: 'UniteHQ traffic', href: '/attribution/unite', icon: ICON.screen, about: 'Page views on UniteHQ only' },
+      { product: 'attribution', view: 'ecosystem', name: 'Ecosystem', href: '/attribution/ecosystem', icon: ICON.bars, about: 'Totals for each site side by side' },
+      { product: 'attribution', view: 'live', name: 'Visitor feed', href: '/attribution/live', icon: ICON.bolt, about: 'Page views as they happen' },
+    ],
+  },
+  {
+    title: 'Setup and support',
+    items: [
+      { product: 'ops', view: 'dashboard', name: 'Support tools', href: '/dashboard?view=dashboard', icon: ICON.search, about: 'Look up an account and see its records' },
+      { product: 'ops', view: 'revenue', name: 'Stripe detail', href: '/dashboard?view=revenue', icon: ICON.card, about: 'Older Stripe report' },
+      { product: 'ops', view: 'connections', name: 'Connection', href: '/dashboard?view=connections', icon: ICON.link, about: 'The database Press Box reads' },
+      { product: 'attribution', view: 'setup', name: 'Tracking setup', href: '/attribution/setup', icon: ICON.gear, about: 'How website tracking is installed' },
     ],
   },
 ]
+const MORE_ITEM: NavItem = { product: 'command', view: 'more', name: 'Other reports', href: '/command/more', icon: ICON.list }
 
 const DEFAULT_VIEW: Record<ProductId, string> = { command: 'overview', ops: 'pulse', attribution: 'command' }
 
 /** The nav label for the current page — used as the header title. */
 export function navTitle(product: ProductId, activeView?: string): string {
   const view = activeView || DEFAULT_VIEW[product]
-  for (const section of NAV_SECTIONS) {
-    const hit = section.items.find((i) => i.product === product && i.view === view)
-    if (hit) return hit.name
-  }
-  return 'Press Box'
+  const all = [...NAV_MAIN, MORE_ITEM, ...NAV_MORE.flatMap((section) => section.items)]
+  return all.find((i) => i.product === product && i.view === view)?.name ?? 'Press Box'
 }
 
 export function Sidebar({
@@ -113,8 +125,8 @@ export function Sidebar({
 }: SidebarProps) {
   const current = activeView || DEFAULT_VIEW[product]
   const close = () => onClose?.()
+  const onMain = NAV_MAIN.some((i) => i.product === product && i.view === current)
 
-  // 19 destinations don't fit a short laptop screen, so keep the current one in view.
   const navRef = useRef<HTMLElement>(null)
   useEffect(() => {
     navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
@@ -144,43 +156,37 @@ export function Sidebar({
         </div>
 
         <nav ref={navRef} className="flex-1 overflow-y-auto px-3 pb-4">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.title} className="mt-3 first:mt-0">
-              <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6b6b6b]">
-                {section.title}
-              </p>
-              <ul className="space-y-0.5">
-                {section.items.map((item) => {
-                  const active = item.product === product && item.view === current
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={close}
-                        aria-current={active ? 'page' : undefined}
-                        className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors lg:min-h-[36px] ${
-                          active
-                            ? 'bg-[#1e1e1e] text-[#efefef]'
-                            : 'text-[#9c9c9c] hover:bg-[#161616] hover:text-[#efefef]'
-                        }`}
-                      >
-                        <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={item.icon} />
-                        </svg>
-                        {item.name}
-                        {item.live ? <span className="cc-live-dot ml-auto h-1.5 w-1.5 rounded-full bg-[#0aac23]" /> : null}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-              {section.title === 'Marketing' && product === 'attribution' ? (
-                <div className="mt-2 px-1">
-                  <BotToggle />
-                </div>
-              ) : null}
+          <ul className="mt-1 space-y-0.5">
+            {[...NAV_MAIN, MORE_ITEM].map((item) => {
+              // A page inside Other reports lights up Other reports.
+              const active = item === MORE_ITEM ? !onMain : item.product === product && item.view === current
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    onClick={close}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors lg:min-h-[36px] ${
+                      active
+                        ? 'bg-[#1e1e1e] text-[#efefef]'
+                        : 'text-[#9c9c9c] hover:bg-[#161616] hover:text-[#efefef]'
+                    }`}
+                  >
+                    <svg className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={item.icon} />
+                    </svg>
+                    {item.name}
+                    {item.live ? <span className="cc-live-dot ml-auto h-1.5 w-1.5 rounded-full bg-[#0aac23]" /> : null}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+          {product === 'attribution' ? (
+            <div className="mt-4 px-1">
+              <BotToggle />
             </div>
-          ))}
+          ) : null}
         </nav>
 
         <div className="border-t border-[#262626] p-4">

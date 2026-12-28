@@ -1,3 +1,4 @@
+import { safeLandingUrl, safePath } from './safe-url'
 import { forwardSecretMatches } from './forward-secret'
 import { createSupabaseAdminClient } from '@/lib/supabase'
 import { asnFromHeaders, classifyVisit } from './classify'
@@ -273,14 +274,14 @@ export async function insertAttributionEvents(
       created_at: asIso(input.created_at),
       property,
       event_type: eventType,
-      path: clip(input.path, 200),
+      path: clip(input.path ? safePath(input.path) : null, 200),
       source: clip(input.source, 80),
       medium: clip(input.medium, 80),
       campaign: clip(input.campaign, 120) || campaignFromLanding(input.landing_url),
       content: clip(input.content, 120),
       term: clip(input.term, 120),
       referrer: clip(input.referrer, 120),
-      landing_url: clip(input.landing_url, 400),
+      landing_url: clip(safeLandingUrl(input.landing_url), 400),
       session_id: sessionId,
       device: clip(input.device, 20),
       source_label: clip(input.source_label, 160),
