@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { useCommand } from '@/components/command/CommandProvider'
 import { Card, Empty, Skeleton, Sparkline } from '@/components/command/ui'
-import { fmtInt, timeAgo } from '@/lib/command/aggregate'
+import { fmtInt, timeAgo, rangeText } from '@/lib/command/aggregate'
 import { buildArcade, isClosed, issuePlace } from '@/lib/command/arcade'
 import { appCards, pct } from '@/lib/command/growth'
 
@@ -14,7 +14,7 @@ export default function AppsPage() {
   const data = useMemo(
     () => (view && overview ? {
       ...buildArcade(overview, { start: view.rangeStart, end: view.rangeEnd, includeTeam: filters.includeTeam }),
-      apps: appCards(overview.appUse ?? [], overview.people, view.rangeStart, lastLoadedAt ?? new Date(), filters.includeTeam),
+      apps: appCards(overview.appUse ?? [], overview.people, view.rangeStart, view.rangeEnd, lastLoadedAt ?? new Date(), filters.includeTeam),
     } : null),
     [view, overview, filters.includeTeam, lastLoadedAt]
   )
@@ -25,7 +25,7 @@ export default function AppsPage() {
       </div>
     )
   }
-  const range = `last ${filters.days} days`
+  const range = rangeText(filters)
   const unread = overview?.arcade?.problems ?? ['teams', 'errors']
   const top = Math.max(1, data.games[0]?.rounds ?? 1)
 

@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useCommand } from '@/components/command/CommandProvider'
 import { Avatar, IdentityBadge, Card, Empty, KindTag, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
-import { fmtInt, fmtMoney, PersonRow, timeAgo } from '@/lib/command/aggregate'
+import { fmtInt, fmtMoney, PersonRow, timeAgo, rangeText } from '@/lib/command/aggregate'
 
 type Show = 'all' | 'active' | 'new' | 'paying' | 'quiet' | 'never'
 
@@ -116,7 +116,7 @@ function PeopleInner() {
                   <th className="px-5 py-2.5 font-medium">Person</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                   <th className="px-3 py-2.5 font-medium">Last seen</th>
-                  <th className="px-3 py-2.5 font-medium">Actions · {filters.days}d</th>
+                  <th className="px-3 py-2.5 font-medium">Actions · {rangeText(filters)}</th>
                   <th className="px-3 py-2.5 font-medium">Tools</th>
                   <th className="px-5 py-2.5 font-medium">Access</th>
                 </tr>

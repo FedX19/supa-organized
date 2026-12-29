@@ -10,7 +10,7 @@ import type { ActivityEvent, AppUseRow, Person, SignupVisit } from './types'
  */
 const DAY_MS = 864e5
 
-const dayOf = (iso: string) => {
+export const dayOf = (iso: string) => {
   const d = new Date(iso)
   return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS)
 }
@@ -28,6 +28,8 @@ export interface Journey {
   /** Used something 7 to 13 days after joining. */
   secondWeek: boolean
   lastDay: number
+  /** Every calendar day they used something. */
+  days: Set<number>
   tools: Set<ActivityEvent['tool']>
 }
 
@@ -46,28 +48,30 @@ export function buildJourneys(people: Person[], events: ActivityEvent[], include
       played: own.some((e) => (e.tool === 'arcade' || e.tool === 'fundy') && !e.a.startsWith('Opened ')),
       cameBack,
       secondWeek: list.some((d) => d >= joined + 7 && d <= joined + 13),
-      lastDay: Math.max(joined, ...list), tools: new Set(own.map((e) => e.tool)),
+      lastDay: Math.max(joined, ...list), days, tools: new Set(own.map((e) => e.tool)),
     }
   })
 }
 
-export interface WeekRow { start: Date; joined: number; used: Rate; cameBack: Rate; secondWeek: Rate; stillHere: Rate }
+export interface WeekRow { start: Date; joined: number; used: Rate; nextDay: Rate; cameBack: Rate; secondWeek: Rate; stillHere: Rate }
 
-/** New people grouped by the week (Monday) they joined, newest first. Weeks with nobody are left out. */
-export function weeklyRetention(journeys: Journey[], now: Date, weeks = 8): WeekRow[] {
+/** New people grouped by the day or the week (Monday) they joined, newest first. Empty ones are left out. */
+export function retentionRows(journeys: Journey[], now: Date, grain: 'day' | 'week', count = grain === 'day' ? 14 : 8): WeekRow[] {
   const today = dayOf(now.toISOString())
   // Day 0 (1970-01-01) was a Thursday, so +3 lines weeks up on Monday.
-  const monday = (day: number) => day - ((day + 3) % 7)
+  const startOf = (day: number) => (grain === 'day' ? day : day - ((day + 3) % 7))
+  const oldest = startOf(today) - count * (grain === 'day' ? 1 : 7)
   const groups = new Map<number, Journey[]>()
   for (const j of journeys) {
-    const start = monday(j.joined)
-    if (start > monday(today) - weeks * 7 && j.joined <= today) groups.set(start, [...(groups.get(start) ?? []), j])
+    const start = startOf(j.joined)
+    if (start > oldest && j.joined <= today) groups.set(start, [...(groups.get(start) ?? []), j])
   }
   return Array.from(groups, ([start, list]) => {
     const utc = new Date(start * DAY_MS)
     return {
       start: new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate()), joined: list.length,
       used: { count: list.filter((j) => j.used).length, of: list.length },
+      nextDay: rate(list.filter((j) => j.joined + 1 < today), (j) => j.days.has(j.joined + 1)),
       cameBack: rate(list.filter((j) => j.joined < today), (j) => j.cameBack),
       secondWeek: rate(list.filter((j) => j.joined + 13 < today), (j) => j.secondWeek),
       stillHere: rate(list.filter((j) => j.joined + 7 <= today), (j) => j.lastDay > today - 7),
@@ -78,10 +82,11 @@ const rate = (list: Journey[], test: (j: Journey) => boolean): Rate => ({ count:
 
 export interface GrowthSummary { joined: number; cameBack: Rate; active: number; returningActive: number; paying: number }
 
-export function growthSummary(journeys: Journey[], start: Date, now: Date): GrowthSummary {
-  const from = dayOf(start.toISOString()), today = dayOf(now.toISOString())
-  const fresh = journeys.filter((j) => j.joined >= from)
-  const active = journeys.filter((j) => j.lastDay >= from && (j.used || j.person.lastSignInAt))
+/** `end` is the last day shown; `now` decides who has had the chance to come back. */
+export function growthSummary(journeys: Journey[], start: Date, end: Date, now: Date): GrowthSummary {
+  const from = dayOf(start.toISOString()), to = dayOf(end.toISOString()), today = dayOf(now.toISOString())
+  const fresh = journeys.filter((j) => j.joined >= from && j.joined <= to)
+  const active = journeys.filter((j) => Array.from(j.days).some((d) => d >= from && d <= to))
   return {
     joined: fresh.length, cameBack: rate(fresh.filter((j) => j.joined < today), (j) => j.cameBack),
     active: active.length, returningActive: active.filter((j) => j.joined < from).length,
@@ -109,8 +114,8 @@ export function sourceKey(raw: string | null | undefined): string {
 export interface SourceRow { key: string; campaign: string | null; visits: number; joined: number; used: number; played: number; cameBack: Rate; paying: number }
 
 /** Sign-up page visits and new accounts by source and campaign, for one date range. */
-export function marketingRows(journeys: Journey[], visits: SignupVisit[], start: Date, now: Date): SourceRow[] {
-  const from = dayOf(start.toISOString()), today = dayOf(now.toISOString())
+export function marketingRows(journeys: Journey[], visits: SignupVisit[], start: Date, end: Date, now: Date): SourceRow[] {
+  const from = dayOf(start.toISOString()), to = dayOf(end.toISOString()), today = dayOf(now.toISOString())
   const rows = new Map<string, SourceRow>()
   const row = (key: string, campaign: string | null) => {
     const id = `${key}|${campaign ?? ''}`
@@ -118,9 +123,9 @@ export function marketingRows(journeys: Journey[], visits: SignupVisit[], start:
     rows.set(id, found)
     return found
   }
-  for (const v of visits) if (Date.parse(v.t) >= start.getTime()) row(sourceKey(v.source), v.campaign).visits += 1
+  for (const v of visits) if (Date.parse(v.t) >= start.getTime() && Date.parse(v.t) <= end.getTime()) row(sourceKey(v.source), v.campaign).visits += 1
   for (const j of journeys) {
-    if (j.joined < from) continue
+    if (j.joined < from || j.joined > to) continue
     const r = row(j.person.from ? sourceKey(j.person.from) : 'unknown', j.person.campaign ?? null)
     r.joined += 1
     if (j.used) r.used += 1
@@ -141,23 +146,24 @@ export interface AppCard { key: PhoneApp; name: string; color: string; people: n
 
 const calendarDay = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / DAY_MS)
 
-export function appCards(rows: AppUseRow[], people: Person[], start: Date, now: Date, includeTeam: boolean): AppCard[] {
+export function appCards(rows: AppUseRow[], people: Person[], start: Date, end: Date, now: Date, includeTeam: boolean): AppCard[] {
   const hidden = new Set(includeTeam ? [] : people.filter((p) => p.internal).map((p) => p.id))
-  const from = dayOf(start.toISOString()), today = dayOf(now.toISOString())
+  const from = dayOf(start.toISOString()), to = dayOf(end.toISOString()), today = dayOf(now.toISOString())
   return PHONE_APPS.map((app) => {
     const mine = rows.filter((r) => r.app === app.key && !hidden.has(r.p))
     const byPerson = new Map<string, AppUseRow[]>()
     for (const r of mine) byPerson.set(r.p, [...(byPerson.get(r.p) ?? []), r])
     const everyone = Array.from(byPerson.values(), (list) => list.sort((a, b) => (a.day < b.day ? -1 : 1)))
-    const active = everyone.filter((list) => calendarDay(list[list.length - 1].day) >= from)
+    const active = everyone.filter((list) => list.some((r) => calendarDay(r.day) >= from && calendarDay(r.day) <= to))
     const builds = new Map<string, number>()
     for (const list of active) {
       const latest = [...list].reverse().find((r) => r.build !== null)
       const name = latest ? `Build ${latest.build}` : 'Build not known'
       builds.set(name, (builds.get(name) ?? 0) + 1)
     }
-    const span = Math.min(30, today - from + 1)
-    const spark = Array.from({ length: span }, (_, i) => new Set(mine.filter((r) => calendarDay(r.day) === today - span + 1 + i).map((r) => r.p)).size)
+    // One day has no line of its own, so it is drawn as the end of two weeks.
+    const span = Math.max(14, Math.min(30, to - from + 1))
+    const spark = Array.from({ length: span }, (_, i) => new Set(mine.filter((r) => calendarDay(r.day) === to - span + 1 + i).map((r) => r.p)).size)
     return {
       ...app, people: active.length, spark,
       fresh: active.filter((list) => calendarDay(list[0].day) >= from).length,

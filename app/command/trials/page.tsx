@@ -7,7 +7,7 @@ import { FunnelBars } from '@/components/command/charts'
 import { useVisitorBuckets, VisitorFilter } from '@/components/command/VisitorFilter'
 import { VISITOR_BUCKETS, type VisitorBucket } from '@/lib/attribution/visitor-kind'
 import { Avatar, Card, describeHidden, Empty, IdentityBadge, KpiTile, Skeleton, ToolChip } from '@/components/command/ui'
-import { fmtInt, timeAgo, type FunnelStep } from '@/lib/command/aggregate'
+import { fmtInt, rangeOf, rangeText, timeAgo, type FunnelStep } from '@/lib/command/aggregate'
 import {
   buildTrials, summarizeTrials, trialOrigin, trialsInRange, TRIAL_STATE_LABEL,
   type TrialState, type TrialView,
@@ -53,7 +53,7 @@ function Used({ row }: { row: TrialView }) {
  * hiccup there never hides the list. Counts are cleared on every range or
  * filter change, and only the newest request may update the page.
  */
-function useWebsiteFunnel(days: number, buckets: VisitorBucket[], tick: Date | null) {
+function useWebsiteFunnel(days: number, dayBack: number, buckets: VisitorBucket[], tick: Date | null) {
   const [counts, setCounts] = useState<FunnelResponse | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -62,8 +62,8 @@ function useWebsiteFunnel(days: number, buckets: VisitorBucket[], tick: Date | n
   const lastKey = useRef('')
   useEffect(() => {
     const id = ++seq.current
-    const changed = lastKey.current !== `${days}|${key}`
-    lastKey.current = `${days}|${key}`
+    const changed = lastKey.current !== `${days}|${dayBack}|${key}`
+    lastKey.current = `${days}|${dayBack}|${key}`
     if (changed) {
       setCounts(null)
       setState('loading')
@@ -73,7 +73,9 @@ function useWebsiteFunnel(days: number, buckets: VisitorBucket[], tick: Date | n
         const { data } = await createSupabaseClient().auth.getSession()
         const token = data.session?.access_token
         if (!token) return
-        const res = await fetch(`/api/command/trial-funnel?days=${days}&kinds=${encodeURIComponent(key)}`, {
+        const day = days === 1 ? rangeOf({ days: 1, dayBack }, new Date()) : null
+        const span = day ? `&from=${day.start.toISOString()}&to=${day.end.toISOString()}` : ''
+        const res = await fetch(`/api/command/trial-funnel?days=${days}${span}&kinds=${encodeURIComponent(key)}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store',
         })
@@ -94,7 +96,7 @@ function useWebsiteFunnel(days: number, buckets: VisitorBucket[], tick: Date | n
         setError(err instanceof Error ? err.message : 'Network error')
       }
     })()
-  }, [days, key, tick])
+  }, [days, dayBack, key, tick])
   return { counts, state, error }
 }
 
@@ -103,14 +105,14 @@ export default function TrialsPage() {
   const [show, setShow] = useState<Show>('all')
   const [buckets, setBuckets] = useVisitorBuckets()
   const emailed = useEmailedCampaigns()
-  const { counts, state: funnelState, error: funnelError } = useWebsiteFunnel(filters.days, buckets, lastLoadedAt)
+  const { counts, state: funnelState, error: funnelError } = useWebsiteFunnel(filters.days, filters.dayBack ?? 0, buckets, lastLoadedAt)
   const failed = funnelState === 'failed'
 
   const all = useMemo(
     () => (overview ? buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: filters.includeTeam }) : []),
     [overview, filters.includeTeam, lastLoadedAt]
   )
-  const inRange = useMemo(() => (view ? trialsInRange(all, view.rangeStart) : []), [all, view])
+  const inRange = useMemo(() => (view ? trialsInRange(all, view.rangeStart, view.rangeEnd) : []), [all, view])
 
   if (loading || !view || !overview) {
     return (
@@ -127,7 +129,7 @@ export default function TrialsPage() {
 
   const summary = summarizeTrials(inRange)
   const everyone = summarizeTrials(all)
-  const range = `Last ${filters.days} days`
+  const range = rangeText(filters).replace(/^./, (c) => c.toUpperCase())
   const hiddenTeam = (overview.trials?.length ?? 0) - all.length
   const hiddenKinds = filters.includeTeam
     ? {}
@@ -220,7 +222,7 @@ export default function TrialsPage() {
           <div className="mt-4 space-y-2 border-t border-[var(--cc-line)] pt-3">
             <VisitorFilter value={buckets} onChange={setBuckets} counts={counts?.sawByBucket} />
             {funnelState === 'loading' ? (
-              <p className="text-xs text-[var(--cc-muted)]">Loading website visits for the last {filters.days} days…</p>
+              <p className="text-xs text-[var(--cc-muted)]">Loading website visits ({rangeText(filters)})…</p>
             ) : null}
             {failed ? (
               <p className="text-xs text-[#fca5a5]">

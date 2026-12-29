@@ -28,10 +28,13 @@ export async function GET(request: NextRequest) {
     const { workspaceId } = await requireAttributionAccess(request)
     const days = Math.min(Math.max(Number(request.nextUrl.searchParams.get('days') ?? 30) || 30, 1), 365)
     const buckets = parseBuckets(request.nextUrl.searchParams.get('kinds'))
-    const since = new Date(Date.now() - days * 864e5).toISOString()
+    // An exact stretch (one chosen day) wins over a number of days.
+    const at = (name: string) => { const v = Date.parse(request.nextUrl.searchParams.get(name) ?? ''); return Number.isNaN(v) ? null : new Date(v).toISOString() }
+    const since = at('from') ?? new Date(Date.now() - days * 864e5).toISOString()
+    const until = at('to') ?? new Date().toISOString()
     const admin = createSupabaseAdminClient()
     const base = () =>
-      admin.from('attribution_events').select(EVENT_COLUMNS).eq('workspace_id', workspaceId).gte('created_at', since)
+      admin.from('attribution_events').select(EVENT_COLUMNS).eq('workspace_id', workspaceId).gte('created_at', since).lte('created_at', until)
 
     const [leagues, coded, clicks, forms, trials, sendsResult] = await Promise.all([
       pageAll<Row>((f, t) => base().eq('event_type', 'page_view').in('path', ['/leagues', '/leagues/']).order('created_at').range(f, t)),
@@ -58,7 +61,7 @@ export async function GET(request: NextRequest) {
       sends: sendsResult.sends.map((s) => ({ org_code: s.org_code, sent_at: s.sent_at })),
       testOrgPrefixes: IDENTITY_RULES.testOrgPrefixes,
     })
-    const counts = countTrialFunnel(all, { verdicts, buckets, since })
+    const counts = countTrialFunnel(all, { verdicts, buckets, since, until })
     const capped = [leagues, coded, clicks, forms, trials].some((r) => r.capped)
     return NextResponse.json({
       ok: true,

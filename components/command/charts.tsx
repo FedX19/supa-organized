@@ -1,6 +1,7 @@
 'use client'
 
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { GrowthDay } from '@/lib/command/pushes'
 import { DayPoint, fmtInt, fmtMoney, FunnelStep, RevenuePoint, ToolStat } from '@/lib/command/aggregate'
 import { TOOLS, TOOL_BY_KEY, ToolKey } from '@/lib/command/types'
 import { REVENUE_SOURCES } from '@/lib/command/revenue-sources'
@@ -188,6 +189,46 @@ export function DayBars({
           <Bar dataKey="v" fill={color} radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  )
+}
+
+export const ARRIVALS = [
+  { key: 'organic', label: 'Organic', color: '#00a888' },
+  { key: 'linked', label: 'Your links', color: '#e76624' },
+  { key: 'unknown', label: 'Source not saved', color: '#5c5c5c' },
+] as const
+
+/** New people per day by how they arrived, with a dashed line on each day we did something. */
+export function GrowthBars({ days }: { days: GrowthDay[] }) {
+  const shown = ARRIVALS.filter((a) => days.some((d) => d[a.key] > 0))
+  if (!shown.length) return <Empty title="Nobody new on these days" />
+  return (
+    <div>
+      <div className="h-56 w-full sm:h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={days} margin={{ top: 14, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
+            <CartesianGrid stroke={GRID} vertical={false} />
+            <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} minTickGap={24} />
+            <YAxis allowDecimals={false} width={30} tick={AXIS} axisLine={false} tickLine={false} />
+            <Tooltip
+              cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+              content={({ active, payload, label }) => {
+                const d = payload?.[0]?.payload as GrowthDay | undefined
+                if (!active || !d) return null
+                const rows: { name: string; value: string; color?: string }[] = shown.map((a) => ({ name: a.label, value: fmtInt(d[a.key]), color: a.color }))
+                return <TipBox title={String(label)} rows={[...rows, ...d.pushes.slice(0, 4).map((p) => ({ name: `You did: ${p}`, value: '' }))]} total={fmtInt(d.total)} />
+              }}
+            />
+            {days.filter((d) => d.pushes.length).map((d) => <ReferenceLine key={d.day} x={d.label} stroke="#f3c969" strokeDasharray="3 3" />)}
+            {shown.map((a) => <Bar key={a.key} dataKey={a.key} stackId="a" fill={a.color} stroke={SURFACE} strokeWidth={1} maxBarSize={34} isAnimationActive={false} />)}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#9c9c9c]">
+        {shown.map((a) => <li key={a.key} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: a.color }} />{a.label}</li>)}
+        {days.some((d) => d.pushes.length) ? <li className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-[#f3c969]" />You did something</li> : null}
+      </ul>
     </div>
   )
 }

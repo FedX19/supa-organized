@@ -3,7 +3,7 @@
 import { useCommand } from '@/components/command/CommandProvider'
 import { ToolLegend } from '@/components/command/charts'
 import { Card, Skeleton, Sparkline } from '@/components/command/ui'
-import { fmtInt, timeAgo } from '@/lib/command/aggregate'
+import { fmtInt, timeAgo, rangeText } from '@/lib/command/aggregate'
 import { TOOL_BY_KEY } from '@/lib/command/types'
 
 export default function ToolsPage() {
@@ -54,7 +54,7 @@ export default function ToolsPage() {
 
               {t.actions === 0 ? (
                 <p className="mt-4 rounded-lg bg-[var(--cc-raised)] px-3 py-2.5 text-xs text-[var(--cc-muted)]">
-                  Nobody used this in the last {filters.days} days.
+                  Nobody used this {filters.days === 1 ? '' : 'in the '}{rangeText(filters)}.
                 </p>
               ) : (
                 <div className="mt-4 grid grid-cols-2 gap-4 border-t border-[var(--cc-line)] pt-3">

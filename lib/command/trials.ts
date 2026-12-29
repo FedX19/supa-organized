@@ -106,8 +106,8 @@ export function buildTrials(
 }
 
 /** Trials requested inside the date range. */
-export function trialsInRange(rows: TrialView[], start: Date): TrialView[] {
-  return rows.filter((row) => Date.parse(row.requestedAt) >= start.getTime())
+export function trialsInRange(rows: TrialView[], start: Date, end?: Date): TrialView[] {
+  return rows.filter((row) => Date.parse(row.requestedAt) >= start.getTime() && (!end || Date.parse(row.requestedAt) <= end.getTime()))
 }
 
 export function summarizeTrials(rows: TrialView[]): TrialSummary {

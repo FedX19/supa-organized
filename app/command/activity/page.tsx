@@ -6,7 +6,7 @@ import { useCommand } from '@/components/command/CommandProvider'
 import { ActivityFeed } from '@/components/command/ActivityFeed'
 import { ActivityByTool, DayBars, FunnelBars, Heatmap, ToolRanking, TrendArea } from '@/components/command/charts'
 import { Avatar, Card, Empty, KpiTile, Skeleton, StatusPill, ToolDot } from '@/components/command/ui'
-import { fmtInt, fmtMoney, timeAgo } from '@/lib/command/aggregate'
+import { fmtInt, fmtMoney, timeAgo, rangeText, compareText } from '@/lib/command/aggregate'
 import { buildTrials, summarizeTrials, trialsInRange } from '@/lib/command/trials'
 
 export default function ActivityPage() {
@@ -26,13 +26,13 @@ export default function ActivityPage() {
     )
   }
 
-  const prevLabel = `previous ${filters.days} days`
+  const prevLabel = compareText(filters)
   const k = view.kpis
   const topPeople = view.people.filter((r) => r.actions > 0 || r.status === 'active' || r.status === 'new').slice(0, 7)
   const revenueLoading = !payments && !paymentsError
   const trialRows = overview ? buildTrials(overview, { now: lastLoadedAt ?? new Date(), includeTeam: filters.includeTeam }) : []
   const trials = {
-    ...summarizeTrials(trialsInRange(trialRows, view.rangeStart)),
+    ...summarizeTrials(trialsInRange(trialRows, view.rangeStart, view.rangeEnd)),
     activeNow: summarizeTrials(trialRows).activeNow,
   }
 
@@ -58,12 +58,12 @@ export default function ActivityPage() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2" title="What people are doing" hint="Every tracked action per day, split by tool">
+        <Card className="xl:col-span-2" title="What people are doing" hint="Every tracked action, split by tool">
           <ActivityByTool days={view.days} />
         </Card>
         <Card
           title="Most active people"
-          hint={`Last ${filters.days} days`}
+          hint={rangeText(filters)}
           action={
             <Link href="/command/people" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
               See everyone
@@ -105,10 +105,10 @@ export default function ActivityPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Active people per day" hint="Signed in or did something that day">
+        <Card title={filters.days === 1 ? "Active people per hour" : "Active people per day"} hint="Signed in or did something that day">
           <TrendArea days={view.days} dataKey="active" color="#338ced" name="Active people" id="active" />
         </Card>
-        <Card title="New signups per day" hint={`${fmtInt(view.totals.accounts)} accounts in total`}>
+        <Card title={filters.days === 1 ? "New signups per hour" : "New signups per day"} hint={`${fmtInt(view.totals.accounts)} accounts in total`}>
           <DayBars days={view.days} dataKey="signups" color="#00a888" name="Signups" />
         </Card>
       </div>
@@ -125,7 +125,7 @@ export default function ActivityPage() {
       {trials.signedUp > 0 || trials.activeNow > 0 ? (
         <Card
           title="Free league trials"
-          hint={`Last ${filters.days} days`}
+          hint={rangeText(filters)}
           action={
             <Link href="/command/trials" className="shrink-0 text-xs text-[var(--cc-muted)] underline hover:text-[var(--cc-text)]">
               Open league trials
